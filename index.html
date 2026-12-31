@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KV-Moto 鈴鹿走行シミュレーター | 近大高専</title>
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-title">
+      <h1>KV-Moto 鈴鹿走行シミュレーター</h1>
+      <span class="subtitle">鈴鹿フルコース 5,807m / eneloop BK-3MCD×40本 / インホイールDD・回生なし</span>
+    </div>
+    <div class="topbar-actions">
+      <button id="btn-export-current-csv" class="btn btn-secondary" type="button">現在テレメトリCSV</button>
+      <button id="btn-jump-saved" class="btn btn-secondary" type="button">
+        保存一覧 <span id="saved-count-badge" class="badge">0</span>
+      </button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <!-- Left Panel: Controls -->
+    <aside class="panel controls-panel">
+      <section class="control-group">
+        <h2>ベース車両プリセット</h2>
+        <select id="preset-select" class="input-select">
+          <option value="ev_2026">近大高専ソーラーカー・EV部 (2026 / 40直列)</option>
+          <option value="ev_2025">近大高専ソーラーカー・EV部 (2025 / 40直列)</option>
+          <option value="mono_2026">近大高専ものづくり工房 (2026 / 40直列)</option>
+          <option value="mono_2025">近大高専ものづくり工房 (2025 / 20直×2並列)</option>
+        </select>
+        <p id="preset-note" class="hint-text"></p>
+      </section>
+
+      <section class="control-group">
+        <div class="group-header">
+          <h2>重量設定</h2>
+          <span class="pill">総重量 <strong id="total-mass-display">72.0</strong> kg</span>
+        </div>
+
+        <label class="field">
+          <div class="field-row">
+            <span>車体重量 [kg]</span>
+            <input id="num-vehicle-mass" type="number" min="8" max="60" step="0.5" value="14" />
+          </div>
+          <input id="rng-vehicle-mass" type="range" min="8" max="45" step="0.5" value="14" />
+        </label>
+
+        <label class="field">
+          <div class="field-row">
+            <span>ドライバー重量 [kg]</span>
+            <input id="num-rider-mass" type="number" min="35" max="100" step="0.5" value="58" />
+          </div>
+          <input id="rng-rider-mass" type="range" min="35" max="90" step="0.5" value="58" />
+        </label>
+      </section>
+
+      <section class="control-group">
+        <div class="group-header">
+          <h2 title="気温（空気密度・タイヤCrr温度補正・電池内部抵抗）と路面状況（ウェットCrr倍率）を反映します">天候・路面</h2>
+        </div>
+
+        <div class="weather-presets" role="group" aria-label="天候プリセット">
+          <button type="button" class="chip weather-preset-btn active" data-weather="standard">標準 20℃/乾</button>
+          <button type="button" class="chip weather-preset-btn" data-weather="race_2025">2025 13℃/濡</button>
+          <button type="button" class="chip weather-preset-btn" data-weather="race_2026">2026 8℃/濡</button>
+        </div>
+
+        <label class="field">
+          <div class="field-row">
+            <span>気温 [℃]</span>
+            <input id="num-temp" type="number" min="-5" max="45" step="1" value="20" />
+          </div>
+          <input id="rng-temp" type="range" min="0" max="35" step="1" value="20" />
+        </label>
+
+        <div class="seg-control seg-3" role="group" aria-label="路面状況">
+          <button type="button" class="seg-btn active" data-road="dry">ドライ</button>
+          <button type="button" class="seg-btn" data-road="damp">セミウェット</button>
+          <button type="button" class="seg-btn" data-road="wet">ウェット</button>
+        </div>
+        <p id="env-effect-hint" class="hint-text"></p>
+      </section>
+
+      <section class="control-group">
+        <div class="group-header">
+          <h2 title="スロットル操作の滑らかさ・登坂での踏みすぎ・ブレーキロスなど、ドライバー操作によるエネルギー効率（100%=最適エコラン運転）">運転・出力調整効率</h2>
+          <div>
+            <button id="btn-driver-beginner" class="btn-link" type="button">初心者 80%</button>
+            <span style="color:#475569;margin:0 4px;">|</span>
+            <button id="btn-driver-pro" class="btn-link" type="button">熟練 100%</button>
+          </div>
+        </div>
+        <label class="field">
+          <div class="field-row">
+            <span>操作効率 [%]</span>
+            <input id="num-driver-eff" type="number" min="60" max="100" step="0.5" value="80" />
+          </div>
+          <input id="rng-driver-eff" type="range" min="65" max="100" step="0.5" value="80" />
+        </label>
+        <p class="hint-text">ハード性能は固定のまま、運転習熟度（出力調整ロス）の影響を切り分けて見積もれます。</p>
+      </section>
+
+      <section class="control-group">
+        <div class="group-header">
+          <h2>バッテリー &amp; 目標消費Ah</h2>
+          <button id="btn-equal-ah" class="btn-link" type="button">均等配分に戻す</button>
+        </div>
+
+        <div class="seg-control" role="group" aria-label="バッテリー配列">
+          <button type="button" class="seg-btn active" data-batt="40S1P">40直列 (48V)</button>
+          <button type="button" class="seg-btn" data-batt="20S2P">20直×2並 (24V)</button>
+        </div>
+
+        <div class="ah-grid">
+          <label class="mini-field">
+            <span>1st 目標 [Ah]</span>
+            <input id="num-ah-1" type="number" min="0.2" max="2.5" step="0.02" value="0.66" />
+          </label>
+          <label class="mini-field">
+            <span>2nd 目標 [Ah]</span>
+            <input id="num-ah-2" type="number" min="0.2" max="2.5" step="0.02" value="0.66" />
+          </label>
+          <label class="mini-field">
+            <span>3rd 目標 [Ah]</span>
+            <input id="num-ah-3" type="number" min="0.2" max="2.5" step="0.02" value="0.66" />
+          </label>
+        </div>
+        <p id="pack-cap-hint" class="hint-text"></p>
+      </section>
+
+      <details class="control-group details-box">
+        <summary>車体・モーター・電池・環境の詳細パラメータ</summary>
+        <div class="details-body">
+          <label class="field" title="空気抵抗係数×前面投影面積（近大高専CFD参考: 平板 0.154 / 曲面A 0.140, 空気密度1.20kg/m³）">
+            <div class="field-row">
+              <span>空気抵抗 CdA [m²]</span>
+              <input id="num-cda" type="number" min="0.08" max="0.40" step="0.002" value="0.140" />
+            </div>
+            <input id="rng-cda" type="range" min="0.08" max="0.35" step="0.002" value="0.140" />
+            <div class="hint-text">参考(CFD): 曲面A 0.140 / 平板 0.154</div>
+          </label>
+
+          <label class="field" title="20℃・ドライ基準のタイヤ転がり抵抗係数（IRC 20インチ エコランタイヤ実路目安: 0.0025〜0.0032）。気温・路面状況に応じて自動補正されます">
+            <div class="field-row">
+              <span>基準転がり抵抗 Crr</span>
+              <input id="num-crr" type="number" min="0.0015" max="0.010" step="0.0001" value="0.0028" />
+            </div>
+            <input id="rng-crr" type="range" min="0.0018" max="0.0070" step="0.0001" value="0.0028" />
+            <div class="hint-text">20℃・ドライ基準（IRC 20" エコランタイヤ 0.0025〜0.0030）</div>
+          </label>
+
+          <label class="field" title="チェーン・ギアなしのインホイールDDモーター単体の磁気/機械効率（ミツバ製キットモーター最高効率目安: 90%前後。巻線銅損は下の抵抗で別計算）">
+            <div class="field-row">
+              <span>モーター単体効率 [%]</span>
+              <input id="num-eff" type="number" min="60" max="96" step="1" value="90" />
+            </div>
+            <input id="rng-eff" type="range" min="70" max="95" step="1" value="90" />
+          </label>
+
+          <div class="two-col">
+            <label class="mini-field" title="ミツバ製自作巻線モーターの等価巻線抵抗（低速登坂時はPWMデューティ低下により相電流増で銅損が効きます）">
+              <span>モーター巻線抵抗 [Ω]</span>
+              <input id="num-motor-ohm" type="number" min="0.02" max="1.0" step="0.01" value="0.12" />
+            </label>
+            <label class="mini-field" title="40本電池ホルダー接点・配線・コネクタ・コントローラON抵抗の合計">
+              <span>配線/ホルダー抵抗 [Ω]</span>
+              <input id="num-wire-ohm" type="number" min="0.02" max="1.0" step="0.01" value="0.18" />
+            </label>
+            <label class="mini-field" title="eneloop BK-3MCD: min.2000mAh / Typical 約2050mAh">
+              <span>セル容量 [mAh]</span>
+              <input id="num-cell-mah" type="number" min="1500" max="2500" step="10" value="2050" />
+            </label>
+            <label class="mini-field" title="20℃基準のセル内部抵抗（BK-3MC系 20℃目安 約28mΩ。気温に応じて自動補正されます）">
+              <span>セル内部抵抗 [mΩ]</span>
+              <input id="num-cell-mohm" type="number" min="10" max="100" step="1" value="28" />
+            </label>
+            <label class="mini-field" title="コントローラ最大電流リミット（発進・急坂時上限）">
+              <span>最大電流 [A]</span>
+              <input id="num-max-a" type="number" min="6" max="50" step="1" value="20" />
+            </label>
+            <label class="mini-field" title="最大電気出力リミット（ミツバキット定格300W/最大1400W）">
+              <span>最大電力 [W]</span>
+              <input id="num-max-w" type="number" min="150" max="1400" step="10" value="600" />
+            </label>
+            <label class="mini-field" title="走行方向に対する風速（+: 向かい風 / -: 追い風）">
+              <span>風速 (+向かい) [m/s]</span>
+              <input id="num-wind" type="number" min="-8" max="8" step="0.5" value="0" />
+            </label>
+          </div>
+        </div>
+      </details>
+
+      <section class="control-group save-box">
+        <h2>結果をlocalStorageに一時保存</h2>
+        <div class="save-row">
+          <input id="input-save-name" type="text" placeholder="例: 2026EV -5kg案" maxlength="40" />
+          <button id="btn-save-run" class="btn btn-primary" type="button">保存</button>
+        </div>
+        <p id="save-feedback" class="hint-text"></p>
+      </section>
+    </aside>
+
+    <!-- Right Panel: Results & Visualizations -->
+    <section class="main-area">
+      <!-- Summary KPI cards -->
+      <div class="kpi-grid">
+        <div class="kpi-card kpi-highlight">
+          <div class="kpi-label">シミュレーション合計タイム</div>
+          <div id="kpi-total" class="kpi-value">--'--.--</div>
+          <div id="kpi-official-diff" class="kpi-sub">公式実績比較</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">1st / 2nd / 3rd アタック</div>
+          <div id="kpi-laps" class="kpi-laps"></div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">バッテリー消費 / 残量</div>
+          <div id="kpi-batt" class="kpi-value-sm">-- Ah</div>
+          <div id="kpi-batt-sub" class="kpi-sub">残SOC --%</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">平均 / 最高速度</div>
+          <div id="kpi-speed" class="kpi-value-sm">-- km/h</div>
+          <div id="kpi-speed-sub" class="kpi-sub">総消費エネルギー -- Wh</div>
+        </div>
+      </div>
+
+      <!-- Tabs -->
+      <div class="tabs-bar" role="tablist">
+        <button class="tab-btn active" data-tab="profile" type="button" role="tab">走行プロファイル</button>
+        <button class="tab-btn" data-tab="weight" type="button" role="tab">重量感度分析</button>
+        <button class="tab-btn" data-tab="saved" type="button" role="tab">保存結果の比較・出力</button>
+      </div>
+
+      <!-- Tab 1: Course & Telemetry -->
+      <div id="tab-profile" class="tab-panel active">
+        <div class="panel chart-panel">
+          <div class="chart-toolbar">
+            <div class="toolbar-group">
+              <span class="toolbar-label">表示アタック:</span>
+              <div class="seg-inline" id="lap-selector">
+                <button type="button" class="chip active" data-lap="0">1st</button>
+                <button type="button" class="chip" data-lap="1">2nd</button>
+                <button type="button" class="chip" data-lap="2">3rd</button>
+              </div>
+            </div>
+            <div class="toolbar-group">
+              <span class="toolbar-label">コース色分け:</span>
+              <div class="seg-inline" id="metric-selector">
+                <button type="button" class="chip active" data-metric="speedKmh">速度 [km/h]</button>
+                <button type="button" class="chip" data-metric="currentA">電流 [A]</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="canvas-wrap map-wrap">
+            <canvas id="canvas-map"></canvas>
+          </div>
+          <div class="canvas-wrap telemetry-wrap">
+            <canvas id="canvas-telemetry"></canvas>
+          </div>
+          <div id="lap-detail-bar" class="detail-strip"></div>
+
+          <div class="chart-toolbar" style="margin-top:4px;">
+            <div>
+              <strong>計測地点別 消費電流量 [Ah]（水色点 8地点）</strong>
+              <span class="hint-inline">各周のスタートからの消費Ah（括弧内は前地点からの区間増分 ΔAh）</span>
+            </div>
+            <button id="btn-export-cp-csv" class="btn btn-secondary btn-xs" type="button">計測地点Ah CSV出力</button>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>計測地点</th>
+                  <th>距離 / 標高</th>
+                  <th>1st 消費Ah (ΔAh)</th>
+                  <th>2nd 消費Ah (ΔAh)</th>
+                  <th>3rd 消費Ah (ΔAh)</th>
+                  <th id="th-cp-selected">選択周 通過タイム / 速度 / 残SOC</th>
+                </tr>
+              </thead>
+              <tbody id="tbody-checkpoints"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tab 2: Weight Sensitivity -->
+      <div id="tab-weight" class="tab-panel">
+        <div class="panel chart-panel">
+          <div class="chart-toolbar">
+            <div>
+              <strong>重量変化によるタイム見積もり</strong>
+              <span id="weight-sensitivity-note" class="hint-inline"></span>
+            </div>
+          </div>
+          <div class="canvas-wrap sweep-wrap">
+            <canvas id="canvas-sweep"></canvas>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>重量変化</th>
+                  <th>車体 / 総重量</th>
+                  <th>1st</th>
+                  <th>2nd</th>
+                  <th>3rd</th>
+                  <th>合計結果</th>
+                  <th>現在比</th>
+                  <th>残SOC</th>
+                </tr>
+              </thead>
+              <tbody id="tbody-sweep"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tab 3: Saved Runs (localStorage) -->
+      <div id="tab-saved" class="tab-panel">
+        <div class="panel chart-panel">
+          <div class="chart-toolbar">
+            <div>
+              <strong>一時保存済みシミュレーション結果（localStorage）</strong>
+              <span id="storage-usage" class="hint-inline"></span>
+            </div>
+            <div class="toolbar-group">
+              <button id="btn-export-summary-csv" class="btn btn-primary" type="button">比較CSV出力</button>
+              <button id="btn-export-all-json" class="btn btn-secondary" type="button">全JSON出力</button>
+              <button id="btn-clear-saved" class="btn btn-danger" type="button">全削除</button>
+            </div>
+          </div>
+
+          <div class="canvas-wrap compare-wrap">
+            <canvas id="canvas-compare"></canvas>
+          </div>
+
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>条件名</th>
+                  <th>重量 / 電池</th>
+                  <th>1st / 2nd / 3rd</th>
+                  <th>合計結果</th>
+                  <th>消費Ah / SOC</th>
+                  <th>操作</th>
+                </tr>
+              </thead>
+              <tbody id="tbody-saved"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>
