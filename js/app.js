@@ -32,6 +32,9 @@ import {
   downloadJson,
 } from './storage.js';
 import {
+  TELEMETRY_MARGINS,
+  sampleTelemetryAtDistance,
+  getHoverDistanceFromEvent,
   drawTrackMap,
   drawTelemetryChart,
   drawWeightSweepChart,
@@ -47,6 +50,7 @@ const state = {
   activeTab: 'profile',
   activeLap: 0,
   mapMetric: 'speedKmh',
+  profileHoverDistM: null,
   simResult: null,
   sweepResult: null,
   savedRuns: [],
@@ -268,11 +272,74 @@ function renderSummary() {
   $('kpi-speed-sub').textContent = `総消費エネルギー: ${sim.totalEnergyWh.toFixed(1)} Wh`;
 }
 
+function positionChartTooltip(tooltipEl, plotX, containerWidth) {
+  tooltipEl.hidden = false;
+  const tipW = tooltipEl.offsetWidth || 210;
+  const margin = 12;
+  let left = plotX + 14;
+  if (left + tipW > containerWidth - margin) {
+    left = plotX - tipW - 14;
+  }
+  left = Math.max(margin, Math.min(containerWidth - tipW - margin, left));
+  tooltipEl.style.left = `${Math.round(left)}px`;
+}
+
+function updateProfileHoverVisuals(hoverInfo = null) {
+  const sim = state.simResult;
+  if (!sim) return;
+  const attack = sim.attacks[state.activeLap] || sim.attacks[0];
+  const distM = hoverInfo ? hoverInfo.distM : state.profileHoverDistM;
+
+  drawTrackMap($('canvas-map'), attack, state.mapMetric, distM);
+  drawTelemetryChart($('canvas-telemetry'), attack, distM);
+
+  const tooltip = $('tooltip-profile');
+  if (distM === null || distM === undefined) {
+    tooltip.hidden = true;
+    return;
+  }
+
+  const pt = sampleTelemetryAtDistance(attack?.telemetry, distM);
+  if (!pt) {
+    tooltip.innerHTML = `
+      <div class="chart-tooltip-head">
+        <span>${distM.toLocaleString()} m</span>
+        <span class="text-danger">未到達</span>
+      </div>
+      <div style="color:#94a3b8;">電欠停止地点 (${attack.distM.toLocaleString()} m) より先です</div>
+    `;
+  } else {
+    const gradeSign = pt.gradePct > 0 ? '+' : '';
+    tooltip.innerHTML = `
+      <div class="chart-tooltip-head">
+        <span>${pt.d.toLocaleString()} m</span>
+        <span>${formatTime(pt.t)}</span>
+      </div>
+      <div class="chart-tooltip-grid">
+        <span class="chart-tooltip-label">標高 / 勾配</span>
+        <span class="chart-tooltip-val">${pt.elev.toFixed(1)} m (${gradeSign}${pt.gradePct.toFixed(1)}%)</span>
+        <span class="chart-tooltip-label"><span class="tooltip-dot" style="background:#38bdf8;"></span>速度</span>
+        <span class="chart-tooltip-val">${pt.speedKmh.toFixed(1)} km/h</span>
+        <span class="chart-tooltip-label"><span class="tooltip-dot" style="background:#f59e0b;"></span>電流</span>
+        <span class="chart-tooltip-val">${pt.currentA.toFixed(2)} A</span>
+        <span class="chart-tooltip-label">電圧 / 電力</span>
+        <span class="chart-tooltip-val">${pt.voltageV.toFixed(1)} V / ${pt.powerW.toFixed(0)} W</span>
+        <span class="chart-tooltip-label">周回消費 / SOC</span>
+        <span class="chart-tooltip-val">${pt.lapAh.toFixed(3)} Ah / ${pt.socPct.toFixed(1)}%</span>
+      </div>
+    `;
+  }
+
+  const canvas = $('canvas-telemetry');
+  const rect = canvas.getBoundingClientRect();
+  const plotX = hoverInfo ? hoverInfo.plotX : TELEMETRY_MARGINS.left + (distM / 5807) * (rect.width - TELEMETRY_MARGINS.left - TELEMETRY_MARGINS.right);
+  positionChartTooltip(tooltip, plotX, rect.width);
+}
+
 function renderProfileTab() {
   const sim = state.simResult;
   const attack = sim.attacks[state.activeLap] || sim.attacks[0];
-  drawTrackMap($('canvas-map'), attack, state.mapMetric);
-  drawTelemetryChart($('canvas-telemetry'), attack);
+  updateProfileHoverVisuals();
 
   const ord = ['1st', '2nd', '3rd'][state.activeLap];
   const timeText = attack.finished ? formatTime(attack.timeSec) : `未完走 (${attack.distM}m)`;
@@ -753,6 +820,27 @@ function initEvents() {
     state.mapMetric = btn.dataset.metric;
     $('metric-selector').querySelectorAll('.chip').forEach(c => c.classList.toggle('active', c === btn));
     renderProfileTab();
+  });
+
+  // Profile telemetry hover -> crosshair + tooltip + track map marker
+  const profileCanvas = $('canvas-telemetry');
+  profileCanvas.addEventListener('mousemove', e => {
+    const info = getHoverDistanceFromEvent(profileCanvas, e.clientX, TELEMETRY_MARGINS);
+    if (!info) {
+      if (state.profileHoverDistM !== null) {
+        state.profileHoverDistM = null;
+        updateProfileHoverVisuals();
+      }
+      return;
+    }
+    state.profileHoverDistM = info.distM;
+    updateProfileHoverVisuals(info);
+  });
+  profileCanvas.addEventListener('mouseleave', () => {
+    if (state.profileHoverDistM !== null) {
+      state.profileHoverDistM = null;
+      updateProfileHoverVisuals();
+    }
   });
 
   // Save to localStorage

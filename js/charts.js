@@ -36,8 +36,67 @@ function heatColor(t) {
   return `rgb(${r},${g},${b})`;
 }
 
+export const TELEMETRY_MARGINS = Object.freeze({ left: 44, right: 46, top: 24, bottom: 28 });
+
+// Linearly interpolate telemetry values at distance distM [m].
+// Returns null if telemetry is empty or distM is beyond the recorded end (e.g. DNF).
+export function sampleTelemetryAtDistance(telemetry, distM) {
+  if (!telemetry || telemetry.length === 0 || distM === null || distM === undefined) {
+    return null;
+  }
+  const first = telemetry[0];
+  const last = telemetry[telemetry.length - 1];
+  if (distM > last.d + 25) return null;
+  const clamped = Math.max(first.d, Math.min(last.d, distM));
+
+  let lo = 0;
+  let hi = telemetry.length - 1;
+  while (lo + 1 < hi) {
+    const mid = (lo + hi) >> 1;
+    if (telemetry[mid].d <= clamped) lo = mid;
+    else hi = mid;
+  }
+  const a = telemetry[lo];
+  const b = telemetry[hi];
+  const span = b.d - a.d;
+  const u = span > 1e-6 ? Math.max(0, Math.min(1, (clamped - a.d) / span)) : 0;
+  const lerp = (va, vb) => (va ?? 0) + ((vb ?? 0) - (va ?? 0)) * u;
+
+  return {
+    d: Math.round(clamped),
+    t: +lerp(a.t, b.t).toFixed(2),
+    elev: +lerp(a.elev, b.elev).toFixed(1),
+    gradePct: +lerp(a.gradePct, b.gradePct).toFixed(2),
+    x: lerp(a.x, b.x),
+    y: lerp(a.y, b.y),
+    speedKmh: +lerp(a.speedKmh, b.speedKmh).toFixed(1),
+    currentA: +lerp(a.currentA, b.currentA).toFixed(2),
+    voltageV: +lerp(a.voltageV, b.voltageV).toFixed(2),
+    powerW: +lerp(a.powerW, b.powerW).toFixed(1),
+    lapAh: +lerp(a.lapAh, b.lapAh).toFixed(4),
+    usedAh: +lerp(a.usedAh, b.usedAh).toFixed(4),
+    socPct: +lerp(a.socPct, b.socPct).toFixed(1),
+  };
+}
+
+// Convert a pointer clientX over a distance-based canvas into distance [m] and pixel X.
+export function getHoverDistanceFromEvent(canvas, clientX, margins = TELEMETRY_MARGINS) {
+  const rect = canvas.getBoundingClientRect();
+  const relX = clientX - rect.left;
+  const plotW = rect.width - margins.left - margins.right;
+  if (plotW <= 10 || relX < margins.left - 8 || relX > rect.width - margins.right + 8) {
+    return null;
+  }
+  const frac = Math.max(0, Math.min(1, (relX - margins.left) / plotW));
+  return {
+    distM: Math.round(frac * COURSE_LENGTH_M),
+    plotX: margins.left + frac * plotW,
+    width: rect.width,
+  };
+}
+
 // 1. 2D Suzuka Circuit Map colored by speed or current
-export function drawTrackMap(canvas, attack, metric = 'speedKmh') {
+export function drawTrackMap(canvas, attack, metric = 'speedKmh', hoverDistM = null) {
   const { ctx, w, h } = prepareCanvas(canvas);
   const padX = 28;
   const padTop = 24;
@@ -126,6 +185,49 @@ export function drawTrackMap(canvas, attack, metric = 'speedKmh') {
     ctx.fillText(cp.short === '18' ? 'START/18' : cp.short, cx, cy + yOff);
   }
 
+  // Synchronized hover marker from telemetry chart
+  if (hoverDistM !== null && hoverDistM !== undefined) {
+    const hoverPt = sampleTelemetryAtDistance(tel, hoverDistM);
+    if (hoverPt) {
+      const hx = toX(hoverPt.x);
+      const hy = toY(hoverPt.y);
+      ctx.beginPath();
+      ctx.arc(hx, hy, 11, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(248, 250, 252, 0.25)';
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.arc(hx, hy, 5.5, 0, Math.PI * 2);
+      ctx.fillStyle = '#f8fafc';
+      ctx.fill();
+      ctx.strokeStyle = '#0284c7';
+      ctx.lineWidth = 2.2;
+      ctx.stroke();
+
+      const tag = `${hoverPt.d.toLocaleString()}m / ${hoverPt.speedKmh.toFixed(1)}km/h`;
+      ctx.font = 'bold 10.5px system-ui, sans-serif';
+      const tw = ctx.measureText(tag).width + 12;
+      const th = 20;
+      let bx = hx + 12;
+      if (bx + tw > w - 8) bx = hx - tw - 12;
+      bx = Math.max(8, Math.min(w - tw - 8, bx));
+      let by = hy - th - 8;
+      if (by < 8) by = hy + 12;
+
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.75)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.roundRect(bx, by, tw, th, 5);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#f8fafc';
+      ctx.textAlign = 'left';
+      ctx.fillText(tag, bx + 6, by + 13.5);
+    }
+  }
+
   // Colorbar legend at bottom
   const barW = Math.min(180, w * 0.42);
   const barX = w - padX - barW;
@@ -150,13 +252,13 @@ export function drawTrackMap(canvas, attack, metric = 'speedKmh') {
   ctx.restore();
 }
 
-// 2. Distance-based telemetry chart: elevation background + speed + current + voltage
-export function drawTelemetryChart(canvas, attack) {
+// 2. Distance-based telemetry chart: elevation background + speed + current + hover crosshair
+export function drawTelemetryChart(canvas, attack, hoverDistM = null) {
   const { ctx, w, h } = prepareCanvas(canvas);
-  const mL = 44;
-  const mR = 46;
-  const mT = 24;
-  const mB = 28;
+  const mL = TELEMETRY_MARGINS.left;
+  const mR = TELEMETRY_MARGINS.right;
+  const mT = TELEMETRY_MARGINS.top;
+  const mB = TELEMETRY_MARGINS.bottom;
   const plotW = w - mL - mR;
   const plotH = h - mT - mB;
 
@@ -274,6 +376,43 @@ export function drawTelemetryChart(canvas, attack) {
     ctx.fillText(cp.short, cx, mT + 11);
   }
   ctx.restore();
+
+  // Interactive hover crosshair & value dots
+  if (hoverDistM !== null && hoverDistM !== undefined) {
+    const clampedD = Math.max(0, Math.min(COURSE_LENGTH_M, hoverDistM));
+    const hx = xOf(clampedD);
+    ctx.save();
+    ctx.strokeStyle = 'rgba(226, 232, 240, 0.7)';
+    ctx.lineWidth = 1;
+    ctx.setLineDash([4, 3]);
+    ctx.beginPath();
+    ctx.moveTo(hx, mT);
+    ctx.lineTo(hx, mT + plotH);
+    ctx.stroke();
+    ctx.restore();
+
+    const pt = sampleTelemetryAtDistance(tel, clampedD);
+    if (pt) {
+      const sy = ySpeed(pt.speedKmh);
+      const cy = yCurr(pt.currentA);
+      // Current dot
+      ctx.beginPath();
+      ctx.arc(hx, cy, 4, 0, Math.PI * 2);
+      ctx.fillStyle = '#f59e0b';
+      ctx.fill();
+      ctx.strokeStyle = '#f8fafc';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      // Speed dot
+      ctx.beginPath();
+      ctx.arc(hx, sy, 4.5, 0, Math.PI * 2);
+      ctx.fillStyle = '#38bdf8';
+      ctx.fill();
+      ctx.strokeStyle = '#f8fafc';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
+  }
 }
 
 // 3. Weight sensitivity sweep chart
