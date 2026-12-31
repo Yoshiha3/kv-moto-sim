@@ -1,12 +1,19 @@
 // KV-Moto Physics Engine (Suzuka 5,807m, 3 Attacks, Panasonic eneloop BK-3MCD x40, no regen)
-// Models a gearless in-wheel direct-drive BLDC motor (e.g., MITSUBA DIY-wound kit motor)
-// and separates hardware efficiency from driver throttle/pacing efficiency.
+// Models both gearless in-wheel direct-drive (DD) and single-stage gear-driven BLDC drivetrains,
+// separating hardware efficiency from driver throttle/pacing efficiency.
 
 import { COURSE_LENGTH_M, COURSE_POINTS, CHECKPOINTS } from './course-data.js';
 
 const G = 9.80665;
 const REF_TEMP_C = 20;
 const REF_AIR_DENSITY = 1.20; // kg/m^3 at 20°C (matches Kindai Kosen CFD condition)
+const INCH_TO_M = 0.0254;
+const DD_BASE_SPEED_MS = 13.5; // ~48.6 km/h nominal no-load wheel speed for DD
+
+export const DRIVE_TYPES = {
+  dd: { id: 'dd', label: 'インホイールDD' },
+  gear: { id: 'gear', label: 'ギア駆動' },
+};
 
 export const ROAD_CONDITIONS = {
   dry: { id: 'dry', label: 'ドライ', crrMult: 1.00 },
@@ -116,16 +123,63 @@ export function getBatteryTopology(config) {
   return { series: 40, parallel: 1, label: '40直列 (公称48V)' };
 }
 
+// Resolve drivetrain geometry, effective mechanical efficiency, and no-load wheel speed.
+// When voc is omitted, motorRefVolt is used to compute the reference no-load speed for display.
+export function resolveDrivetrain(params, voc = null) {
+  const isGear = params.driveType === 'gear';
+  const wheelTeeth = Math.max(1, Number(params.wheelTeeth) || 180);
+  const motorTeeth = Math.max(1, Number(params.motorTeeth) || 21);
+  const gearRatio = isGear ? wheelTeeth / motorTeeth : 1;
+  const gearEff = isGear ? Math.max(0.5, Math.min(1.0, Number(params.gearEff) || 0.95)) : 1.0;
+  const mechEff = params.driveEff * gearEff;
+  const tireDiameterInch = Math.max(8, Number(params.tireDiameterInch) || 20);
+  const tireDiameterM = tireDiameterInch * INCH_TO_M;
+  const wheelCircumM = Math.PI * tireDiameterM;
+
+  let noLoadSpeedMs = DD_BASE_SPEED_MS;
+  if (isGear) {
+    const refRpm = Math.max(100, Number(params.motorNoLoadRpm) || 3790);
+    const refVolt = Math.max(5, Number(params.motorRefVolt) || 52);
+    const vSupply = voc !== null ? voc : refVolt;
+    const motorRpm = refRpm * (vSupply / refVolt);
+    const wheelRpm = motorRpm / gearRatio;
+    noLoadSpeedMs = Math.max(1.0, (wheelRpm / 60) * wheelCircumM);
+  }
+
+  return {
+    isGear,
+    driveType: isGear ? 'gear' : 'dd',
+    label: isGear ? DRIVE_TYPES.gear.label : DRIVE_TYPES.dd.label,
+    wheelTeeth,
+    motorTeeth,
+    gearRatio,
+    gearEff,
+    mechEff,
+    tireDiameterInch,
+    tireDiameterM,
+    noLoadSpeedMs,
+    noLoadSpeedKmh: noLoadSpeedMs * 3.6,
+  };
+}
+
 export const DEFAULT_PARAMS = {
   presetId: 'ev_2026',
+  officialResultId: 'ev_2026', // 比較対象の公式実績ID (null/'' で比較なし)
   vehicleMassKg: 14.0,       // 車体重量 [kg] (2026年 EV部 実測)
   riderMassKg: 58.0,         // ドライバー重量 [kg] (2026年 EV部 実測)
   batteryConfig: '40S1P',    // '40S1P' | '20S2P'
   cellCapacityMah: 2050,     // BK-3MCD (min. 2000mAh / Typical ~2050mAh) [mAh]
   cellInternalOhm: 0.028,    // 20℃基準セル内部抵抗 [Ω/cell] (25℃: ~27mΩ, 13℃: ~33mΩ, 8℃: ~38mΩ)
   wireOhm: 0.18,             // 電池ホルダー接点・配線・コントローラ等価抵抗 [Ω]
-  motorOhm: 0.12,            // インホイールモーター巻線抵抗 [Ω] (ミツバ自作巻線)
-  driveEff: 0.90,            // インホイールDDモーター単体効率 (銅損除く磁気/機械効率) [-]
+  motorOhm: 0.12,            // モーター巻線抵抗 [Ω]
+  driveType: 'dd',           // 'dd' (インホイールDD) | 'gear' (ギア駆動)
+  wheelTeeth: 180,           // タイヤ側ギア歯数 [T] (ギア駆動時)
+  motorTeeth: 21,            // モーター側ギア歯数 [T] (ギア駆動時: 15〜25T)
+  gearEff: 0.95,             // ギア伝達効率 [-] (平歯車1段目安: 0.95, DD時は1.0扱い)
+  tireDiameterInch: 20,      // タイヤ外径 [inch]
+  motorNoLoadRpm: 3790,      // ギア駆動モーター無負荷回転数 [rpm]
+  motorRefVolt: 52,          // 無負荷回転数の基準電圧 [V]
+  driveEff: 0.90,            // モーター単体効率 (銅損除く磁気/機械効率) [-]
   driverEff: 0.80,           // 運転・出力調整効率 (1.00=熟練最適, ~0.80=初心者操作ロス) [-]
   cda: 0.140,                // 空気抵抗 CdA [m^2] (曲面A: 0.140 / 平板: 0.154)
   crr: 0.0028,               // 20℃・ドライ基準 転がり抵抗 Crr (IRC 20inch エコランタイヤ実路目安) [-]
@@ -230,13 +284,13 @@ function solveCurrentForWheelPower(pWheelReq, voc, rTot, effTotal, iMax) {
 function simulateLapWithCruise(params, startUsedAh, vTarget, recordTelemetry = false) {
   const topo = getBatteryTopology(params.batteryConfig);
   const env = resolveEnvironment(params);
+  const drivetrainRef = resolveDrivetrain(params);
   const packCapAh = (params.cellCapacityMah / 1000) * topo.parallel;
   const totalMass = Math.max(20, params.vehicleMassKg + params.riderMassKg);
   const effMass = totalMass * 1.03;
   const cutoffV = 0.96 * topo.series;
-  const effTotal = Math.max(0.2, params.driveEff * params.driverEff);
-  // Base no-load wheel speed for PWM duty ratio estimation (~48.6 km/h at 48V, scaled for 24V)
-  const vBase = 13.5;
+  const effTotal = Math.max(0.2, drivetrainRef.mechEff * params.driverEff);
+  const minDuty = drivetrainRef.isGear ? 0.35 : 0.40;
 
   const dt = 0.5;
   const maxTime = 2400;
@@ -279,8 +333,9 @@ function simulateLapWithCruise(params, startUsedAh, vTarget, recordTelemetry = f
     const voc = topo.series * cellVoc(soc);
     const rBatt = (topo.series / topo.parallel) * cellResistance(env.effCellInternalOhm, soc);
 
-    // Gearless in-wheel DD motor: low speed => low PWM duty => phase current I_phase ≈ I_pack / duty
-    const duty = Math.max(0.40, Math.min(1.0, v / vBase));
+    // No-load wheel speed at current battery voltage determines PWM duty and gear speed ceiling
+    const vBase = drivetrainRef.isGear ? resolveDrivetrain(params, voc).noLoadSpeedMs : DD_BASE_SPEED_MS;
+    const duty = Math.max(minDuty, Math.min(1.0, v / vBase));
     const rDrive = params.wireOhm + params.motorOhm / (duty * duty);
     const rTot = rBatt + rDrive;
 
@@ -296,7 +351,9 @@ function simulateLapWithCruise(params, startUsedAh, vTarget, recordTelemetry = f
     const vRef = vTarget * uphillRelax;
 
     let iPack = 0;
+    const speedLimitedByMotor = drivetrainRef.isGear && v >= vBase * 0.995;
     const shouldCoast =
+      speedLimitedByMotor ||
       (pt.grade <= params.coastDownhillGrade && v >= vTarget * 0.72) ||
       v >= vRef + 0.15;
 
@@ -309,11 +366,14 @@ function simulateLapWithCruise(params, startUsedAh, vTarget, recordTelemetry = f
 
       const iByPower = params.maxPowerW / Math.max(8, voc * 0.88);
       const iMaxSafe = (voc - cutoffV) / Math.max(0.05, rBatt);
+      const iMaxBackEmf = drivetrainRef.isGear
+        ? (voc * Math.max(0, 1 - v / vBase)) / Math.max(0.05, rBatt + params.wireOhm + params.motorOhm)
+        : Infinity;
       if (soc <= 0.002 || iMaxSafe <= 0.25) {
         depleted = true;
         iPack = 0;
       } else {
-        const iCap = Math.min(params.maxCurrentA, iByPower, iMaxSafe);
+        const iCap = Math.min(params.maxCurrentA, iByPower, iMaxSafe, iMaxBackEmf);
         iPack = solveCurrentForWheelPower(pWheelReq, voc, rTot, effTotal, iCap);
       }
     }
@@ -514,6 +574,7 @@ export function simulateRace(inputParams, options = {}) {
   return {
     params,
     environment: resolveEnvironment(params),
+    drivetrain: resolveDrivetrain(params),
     topology: topo,
     packCapAh: +packCapAh.toFixed(3),
     totalMassKg: +(params.vehicleMassKg + params.riderMassKg).toFixed(1),
