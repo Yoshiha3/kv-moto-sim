@@ -32,13 +32,24 @@ import {
   downloadJson,
 } from './storage.js';
 import {
+  TELEMETRY_MARGINS,
+  COMPARE_MARGINS,
+  COMPARE_METRICS,
+  sampleTelemetryAtDistance,
+  getHoverDistanceFromEvent,
   drawTrackMap,
   drawTelemetryChart,
   drawWeightSweepChart,
   drawSavedComparisonChart,
+  drawCompareMetricChart,
 } from './charts.js';
 
+const COMPARE_COLORS = ['#38bdf8', '#f59e0b', '#34d399', '#f472b6'];
+const MAX_COMPARE_SERIES = 4;
+const LAP_LABELS = ['1st', '2nd', '3rd'];
+
 const initialPreset = getPresetById('ev_2026');
+const compareSimCache = new Map();
 
 const state = {
   activePresetId: initialPreset.id,
@@ -47,6 +58,18 @@ const state = {
   activeTab: 'profile',
   activeLap: 0,
   mapMetric: 'speedKmh',
+  profileHoverDistM: null,
+  compare: {
+    series: [
+      { uid: 'cmp_1', source: 'current', lap: 0, visible: true },
+      { uid: 'cmp_2', source: 'current', lap: 2, visible: true },
+    ],
+    nextUid: 3,
+    metrics: COMPARE_METRICS.map(m => m.key),
+    hoverDistM: null,
+    hoverMetricKey: null,
+    renderedMetricSignature: '',
+  },
   simResult: null,
   sweepResult: null,
   savedRuns: [],
@@ -268,11 +291,74 @@ function renderSummary() {
   $('kpi-speed-sub').textContent = `総消費エネルギー: ${sim.totalEnergyWh.toFixed(1)} Wh`;
 }
 
+function positionChartTooltip(tooltipEl, plotX, containerWidth) {
+  tooltipEl.hidden = false;
+  const tipW = tooltipEl.offsetWidth || 210;
+  const margin = 12;
+  let left = plotX + 14;
+  if (left + tipW > containerWidth - margin) {
+    left = plotX - tipW - 14;
+  }
+  left = Math.max(margin, Math.min(containerWidth - tipW - margin, left));
+  tooltipEl.style.left = `${Math.round(left)}px`;
+}
+
+function updateProfileHoverVisuals(hoverInfo = null) {
+  const sim = state.simResult;
+  if (!sim) return;
+  const attack = sim.attacks[state.activeLap] || sim.attacks[0];
+  const distM = hoverInfo ? hoverInfo.distM : state.profileHoverDistM;
+
+  drawTrackMap($('canvas-map'), attack, state.mapMetric, distM);
+  drawTelemetryChart($('canvas-telemetry'), attack, distM);
+
+  const tooltip = $('tooltip-profile');
+  if (distM === null || distM === undefined) {
+    tooltip.hidden = true;
+    return;
+  }
+
+  const pt = sampleTelemetryAtDistance(attack?.telemetry, distM);
+  if (!pt) {
+    tooltip.innerHTML = `
+      <div class="chart-tooltip-head">
+        <span>${distM.toLocaleString()} m</span>
+        <span class="text-danger">未到達</span>
+      </div>
+      <div style="color:#94a3b8;">電欠停止地点 (${attack.distM.toLocaleString()} m) より先です</div>
+    `;
+  } else {
+    const gradeSign = pt.gradePct > 0 ? '+' : '';
+    tooltip.innerHTML = `
+      <div class="chart-tooltip-head">
+        <span>${pt.d.toLocaleString()} m</span>
+        <span>${formatTime(pt.t)}</span>
+      </div>
+      <div class="chart-tooltip-grid">
+        <span class="chart-tooltip-label">標高 / 勾配</span>
+        <span class="chart-tooltip-val">${pt.elev.toFixed(1)} m (${gradeSign}${pt.gradePct.toFixed(1)}%)</span>
+        <span class="chart-tooltip-label"><span class="tooltip-dot" style="background:#38bdf8;"></span>速度</span>
+        <span class="chart-tooltip-val">${pt.speedKmh.toFixed(1)} km/h</span>
+        <span class="chart-tooltip-label"><span class="tooltip-dot" style="background:#f59e0b;"></span>電流</span>
+        <span class="chart-tooltip-val">${pt.currentA.toFixed(2)} A</span>
+        <span class="chart-tooltip-label">電圧 / 電力</span>
+        <span class="chart-tooltip-val">${pt.voltageV.toFixed(1)} V / ${pt.powerW.toFixed(0)} W</span>
+        <span class="chart-tooltip-label">周回消費 / SOC</span>
+        <span class="chart-tooltip-val">${pt.lapAh.toFixed(3)} Ah / ${pt.socPct.toFixed(1)}%</span>
+      </div>
+    `;
+  }
+
+  const canvas = $('canvas-telemetry');
+  const rect = canvas.getBoundingClientRect();
+  const plotX = hoverInfo ? hoverInfo.plotX : TELEMETRY_MARGINS.left + (distM / 5807) * (rect.width - TELEMETRY_MARGINS.left - TELEMETRY_MARGINS.right);
+  positionChartTooltip(tooltip, plotX, rect.width);
+}
+
 function renderProfileTab() {
   const sim = state.simResult;
   const attack = sim.attacks[state.activeLap] || sim.attacks[0];
-  drawTrackMap($('canvas-map'), attack, state.mapMetric);
-  drawTelemetryChart($('canvas-telemetry'), attack);
+  updateProfileHoverVisuals();
 
   const ord = ['1st', '2nd', '3rd'][state.activeLap];
   const timeText = attack.finished ? formatTime(attack.timeSec) : `未完走 (${attack.distM}m)`;
@@ -309,6 +395,365 @@ function renderProfileTab() {
       </tr>
     `;
   }).join('');
+}
+
+function invalidateCompareCache(sourcePrefix = null) {
+  if (!sourcePrefix) {
+    compareSimCache.clear();
+    return;
+  }
+  for (const key of compareSimCache.keys()) {
+    if (key.startsWith(sourcePrefix)) {
+      compareSimCache.delete(key);
+    }
+  }
+}
+
+function getCachedSimulation(cacheKey, params) {
+  if (compareSimCache.has(cacheKey)) {
+    return compareSimCache.get(cacheKey);
+  }
+  const sim = simulateRace(params, { recordTelemetry: true });
+  compareSimCache.set(cacheKey, sim);
+  return sim;
+}
+
+function shortenLabel(name, maxLen = 18) {
+  const s = String(name || '');
+  return s.length > maxLen ? `${s.slice(0, maxLen - 1)}…` : s;
+}
+
+function resolveCompareSource(sourceKey) {
+  if (sourceKey === 'current') {
+    return {
+      sourceKey: 'current',
+      label: '現在の設定',
+      shortLabel: '現在',
+      params: state.params,
+      simResult: state.simResult,
+    };
+  }
+  if (sourceKey.startsWith('preset:')) {
+    const id = sourceKey.slice('preset:'.length);
+    const preset = getPresetById(id);
+    if (!preset) return null;
+    const simResult = getCachedSimulation(sourceKey, preset.params);
+    return {
+      sourceKey,
+      label: preset.name,
+      shortLabel: shortenLabel(preset.name.replace('近大高専', ''), 18),
+      params: preset.params,
+      simResult,
+    };
+  }
+  if (sourceKey.startsWith('saved:')) {
+    const id = sourceKey.slice('saved:'.length);
+    const run = state.savedRuns.find(r => r.id === id);
+    if (!run) return null;
+    const params = normalizePresetParams(run.params, run.params?.presetId);
+    const simResult = getCachedSimulation(sourceKey, params);
+    return {
+      sourceKey,
+      label: run.name,
+      shortLabel: shortenLabel(run.name, 18),
+      params,
+      simResult,
+    };
+  }
+  return null;
+}
+
+function reconcileCompareSeries() {
+  for (const s of state.compare.series) {
+    if (s.source !== 'current' && !resolveCompareSource(s.source)) {
+      s.source = 'current';
+    }
+  }
+}
+
+function buildResolvedCompareSeries() {
+  reconcileCompareSeries();
+  return state.compare.series
+    .map((s, idx) => {
+      const resolved = resolveCompareSource(s.source);
+      if (!resolved || !resolved.simResult) return null;
+      const lapIdx = Math.max(0, Math.min(2, Number(s.lap) || 0));
+      const attack = resolved.simResult.attacks[lapIdx] || resolved.simResult.attacks[0];
+      return {
+        uid: s.uid,
+        index: idx,
+        source: s.source,
+        lap: lapIdx,
+        lapLabel: LAP_LABELS[lapIdx],
+        visible: s.visible,
+        color: COMPARE_COLORS[idx % COMPARE_COLORS.length],
+        label: resolved.label,
+        shortLabel: resolved.shortLabel,
+        params: resolved.params,
+        simResult: resolved.simResult,
+        attack,
+      };
+    })
+    .filter(Boolean);
+}
+
+function buildCompareSourceOptionsHtml(selectedValue) {
+  const { defaults, custom } = listPresets();
+  const makeOpt = (value, text) =>
+    `<option value="${escapeHtml(value)}"${value === selectedValue ? ' selected' : ''}>${escapeHtml(text)}</option>`;
+
+  const groups = [
+    `<optgroup label="リアルタイム">${makeOpt('current', '現在の設定（左パネル連動）')}</optgroup>`,
+    `<optgroup label="デフォルトプリセット">${defaults.map(p => makeOpt(`preset:${p.id}`, p.name)).join('')}</optgroup>`,
+  ];
+  if (custom.length) {
+    groups.push(
+      `<optgroup label="カスタムプリセット">${custom.map(p => makeOpt(`preset:${p.id}`, p.name)).join('')}</optgroup>`
+    );
+  }
+  if (state.savedRuns.length) {
+    groups.push(
+      `<optgroup label="保存済み結果">${state.savedRuns
+        .map(r => makeOpt(`saved:${r.id}`, `${r.name} (${r.summary.totalMassKg}kg)`))
+        .join('')}</optgroup>`
+    );
+  }
+  return groups.join('');
+}
+
+function renderCompareSeriesControls() {
+  const listEl = $('compare-series-list');
+  const series = state.compare.series;
+  const canDelete = series.length > 1;
+
+  listEl.innerHTML = series
+    .map((s, idx) => {
+      const color = COMPARE_COLORS[idx % COMPARE_COLORS.length];
+      const baseCell =
+        idx === 0
+          ? '<span class="series-base-badge">基準</span>'
+          : `<button type="button" class="btn-link" data-cmp-act="make-base" data-uid="${s.uid}">基準に</button>`;
+      const lapOpts = LAP_LABELS.map(
+        (lb, li) => `<option value="${li}"${li === s.lap ? ' selected' : ''}>${lb}</option>`
+      ).join('');
+      return `
+        <div class="compare-series-row${s.visible ? '' : ' is-hidden'}" data-uid="${s.uid}">
+          <input type="checkbox" class="series-vis-check" data-cmp-act="toggle" data-uid="${s.uid}" ${s.visible ? 'checked' : ''} title="表示ON/OFF" />
+          <span class="series-swatch" style="background:${color};"></span>
+          <select class="input-select input-select-sm" data-cmp-act="source" data-uid="${s.uid}">
+            ${buildCompareSourceOptionsHtml(s.source)}
+          </select>
+          <select class="input-select input-select-sm" data-cmp-act="lap" data-uid="${s.uid}">
+            ${lapOpts}
+          </select>
+          ${baseCell}
+          <button type="button" class="btn btn-danger btn-xs" data-cmp-act="remove" data-uid="${s.uid}" ${canDelete ? '' : 'disabled'} title="系列を削除">×</button>
+        </div>
+      `;
+    })
+    .join('');
+
+  $('btn-compare-add').disabled = series.length >= MAX_COMPARE_SERIES;
+}
+
+function renderCompareMetricChips() {
+  const activeSet = new Set(state.compare.metrics);
+  $('compare-metric-chips').innerHTML = COMPARE_METRICS.map(
+    m => `<button type="button" class="chip${activeSet.has(m.key) ? ' active' : ''}" data-cmp-metric="${m.key}">${m.label}</button>`
+  ).join('');
+}
+
+function formatMetricNumber(val, metricDef) {
+  if (metricDef.isDelta) {
+    const sign = val > 0 ? '+' : '';
+    return `${sign}${val.toFixed(metricDef.decimals)} s`;
+  }
+  return `${val.toFixed(metricDef.decimals)} ${metricDef.unit}`;
+}
+
+function formatMetricDiff(diff, metricDef) {
+  if (Math.abs(diff) < Math.pow(10, -(metricDef.decimals + 1))) return '±0';
+  const sign = diff > 0 ? '+' : '';
+  return `${sign}${diff.toFixed(metricDef.decimals)} ${metricDef.unit}`;
+}
+
+function ensureCompareChartStages(activeMetrics, hasVisibleSeries) {
+  const container = $('compare-charts-container');
+  const sig = hasVisibleSeries ? activeMetrics.map(m => m.key).join('|') : '__empty__';
+
+  container.classList.toggle('count-1', activeMetrics.length === 1);
+  container.classList.toggle('count-2', activeMetrics.length === 2);
+
+  if (state.compare.renderedMetricSignature === sig) {
+    return;
+  }
+  state.compare.renderedMetricSignature = sig;
+
+  if (!hasVisibleSeries) {
+    container.innerHTML = '<div class="compare-empty">表示ONの系列がありません。上のチェックボックスをONにしてください。</div>';
+    return;
+  }
+  if (!activeMetrics.length) {
+    container.innerHTML = '<div class="compare-empty">表示する指標が選択されていません。上の指標チップを選択してください。</div>';
+    return;
+  }
+
+  container.innerHTML = activeMetrics
+    .map(
+      m => `
+        <div class="chart-stage" data-metric-stage="${m.key}">
+          <div class="canvas-wrap compare-metric-wrap">
+            <canvas data-compare-metric="${m.key}"></canvas>
+          </div>
+          <div class="chart-tooltip" data-compare-tooltip="${m.key}" hidden></div>
+        </div>
+      `
+    )
+    .join('');
+}
+
+function updateCompareChartsAndTooltip(resolvedSeries, hoverInfo = null) {
+  const activeMetrics = COMPARE_METRICS.filter(m => state.compare.metrics.includes(m.key));
+  const visibleSeries = resolvedSeries.filter(s => s.visible);
+  ensureCompareChartStages(activeMetrics, visibleSeries.length > 0);
+  if (!visibleSeries.length || !activeMetrics.length) return;
+
+  const distM = hoverInfo ? hoverInfo.distM : state.compare.hoverDistM;
+  const activeHoverKey = hoverInfo ? hoverInfo.metricKey : state.compare.hoverMetricKey;
+  const container = $('compare-charts-container');
+
+  // Redraw all synchronized metric canvases
+  for (const m of activeMetrics) {
+    const canvas = container.querySelector(`canvas[data-compare-metric="${m.key}"]`);
+    if (canvas) {
+      drawCompareMetricChart(canvas, resolvedSeries, m, distM);
+    }
+    const tip = container.querySelector(`[data-compare-tooltip="${m.key}"]`);
+    if (tip) tip.hidden = true;
+  }
+
+  if (distM === null || distM === undefined || !activeHoverKey) return;
+  const hoveredMetric = activeMetrics.find(m => m.key === activeHoverKey);
+  if (!hoveredMetric) return;
+  const tipEl = container.querySelector(`[data-compare-tooltip="${hoveredMetric.key}"]`);
+  const canvasEl = container.querySelector(`canvas[data-compare-metric="${hoveredMetric.key}"]`);
+  if (!tipEl || !canvasEl) return;
+
+  const baseItem = visibleSeries[0];
+  const sampled = visibleSeries.map(s => ({
+    item: s,
+    pt: sampleTelemetryAtDistance(s.attack.telemetry, distM),
+  }));
+  const firstPt = sampled.find(x => x.pt)?.pt || null;
+  const basePt = sampled[0]?.pt || null;
+
+  const elevText = firstPt
+    ? `標高 ${firstPt.elev.toFixed(1)}m (${firstPt.gradePct > 0 ? '+' : ''}${firstPt.gradePct.toFixed(1)}%)`
+    : '';
+
+  const rowsHtml = sampled
+    .map(({ item, pt }, idx) => {
+      const labelHtml = `<span class="chart-tooltip-label"><span class="tooltip-dot" style="background:${item.color};"></span>${escapeHtml(item.shortLabel)} (${item.lapLabel})</span>`;
+      if (!pt) {
+        return `${labelHtml}<span class="chart-tooltip-val text-danger">未到達</span>`;
+      }
+
+      if (hoveredMetric.isDelta) {
+        if (!basePt) {
+          return `${labelHtml}<span class="chart-tooltip-val">${formatTime(pt.t)}</span>`;
+        }
+        const dt = pt.t - basePt.t;
+        const valText = idx === 0
+          ? `基準 (${formatTime(pt.t)})`
+          : `<span class="${dt <= 0 ? 'text-good' : 'text-danger'}">${formatMetricNumber(dt, hoveredMetric)}</span> <span style="color:#94a3b8;font-weight:400;">(${formatTime(pt.t)})</span>`;
+        return `${labelHtml}<span class="chart-tooltip-val">${valText}</span>`;
+      }
+
+      const val = pt[hoveredMetric.key];
+      let diffSuffix = '';
+      if (idx > 0 && basePt) {
+        const diff = val - basePt[hoveredMetric.key];
+        diffSuffix = ` <span style="color:#94a3b8;font-weight:400;">(${formatMetricDiff(diff, hoveredMetric)})</span>`;
+      }
+      return `${labelHtml}<span class="chart-tooltip-val">${formatMetricNumber(val, hoveredMetric)}${diffSuffix}</span>`;
+    })
+    .join('');
+
+  tipEl.innerHTML = `
+    <div class="chart-tooltip-head">
+      <span>${distM.toLocaleString()} m</span>
+      <span style="color:#94a3b8;font-weight:500;">${elevText}</span>
+    </div>
+    <div class="chart-tooltip-grid">${rowsHtml}</div>
+  `;
+
+  const rect = canvasEl.getBoundingClientRect();
+  const plotX = hoverInfo
+    ? hoverInfo.plotX
+    : COMPARE_MARGINS.left + (distM / 5807) * (rect.width - COMPARE_MARGINS.left - COMPARE_MARGINS.right);
+  positionChartTooltip(tipEl, plotX, rect.width);
+}
+
+function renderCompareSummaryTable(resolvedSeries) {
+  const tbody = $('tbody-compare-summary');
+  const visible = resolvedSeries.filter(s => s.visible);
+  if (!visible.length) {
+    tbody.innerHTML =
+      '<tr><td colspan="7" style="text-align:center;color:#94a3b8;padding:16px;">表示ONの系列がありません。</td></tr>';
+    return;
+  }
+
+  const base = visible[0];
+  tbody.innerHTML = visible
+    .map((s, idx) => {
+      const a = s.attack;
+      const p = s.params;
+      const roadLabel = (ROAD_CONDITIONS[p.roadCondition] || ROAD_CONDITIONS.dry).label;
+      const driveText = p.driveType === 'gear' ? `${p.wheelTeeth}:${p.motorTeeth}T` : 'DD';
+      const condText = `${s.simResult.totalMassKg}kg / ${driveText} / ${p.ambientTempC}℃・${roadLabel}`;
+
+      let timeHtml = a.finished ? `<strong>${formatTime(a.timeSec)}</strong>` : `<span class="text-danger">未完走 (${a.distM}m)</span>`;
+      if (idx === 0) {
+        timeHtml += '<span class="compare-delta-note" style="color:#7dd3fc;">基準</span>';
+      } else if (a.finished && base.attack.finished) {
+        const diff = a.timeSec - base.attack.timeSec;
+        timeHtml += `<span class="compare-delta-note ${diff <= 0 ? 'text-good' : 'text-danger'}">(${formatDelta(diff)})</span>`;
+      }
+
+      let ahHtml = `${a.lapAh.toFixed(3)} Ah`;
+      if (idx > 0) {
+        const dAh = a.lapAh - base.attack.lapAh;
+        const sign = dAh > 0 ? '+' : '';
+        ahHtml += `<span class="compare-delta-note" style="color:#94a3b8;">(${sign}${dAh.toFixed(3)})</span>`;
+      }
+
+      return `
+        <tr class="${idx === 0 ? 'row-current' : ''}">
+          <td>
+            <span class="compare-summary-name">
+              <span class="series-swatch" style="background:${s.color};"></span>
+              <strong>${escapeHtml(s.shortLabel)}</strong>
+              <span class="pill" style="padding:1px 7px;font-size:11px;">${s.lapLabel}</span>
+            </span>
+          </td>
+          <td>${escapeHtml(condText)}</td>
+          <td>${timeHtml}</td>
+          <td>${ahHtml}</td>
+          <td>${a.energyWh.toFixed(1)} Wh</td>
+          <td>${a.avgSpeedKmh.toFixed(1)} / ${a.maxSpeedKmh.toFixed(1)} km/h</td>
+          <td>${a.endSocPct.toFixed(1)}%</td>
+        </tr>
+      `;
+    })
+    .join('');
+}
+
+function renderCompareTab() {
+  const resolvedSeries = buildResolvedCompareSeries();
+  renderCompareSeriesControls();
+  renderCompareMetricChips();
+  updateCompareChartsAndTooltip(resolvedSeries);
+  renderCompareSummaryTable(resolvedSeries);
 }
 
 function renderWeightTab() {
@@ -390,6 +835,7 @@ function renderSavedTab() {
           <td class="${r.summary.allFinished ? '' : 'text-danger'}"><strong>${r.summary.totalStr}</strong></td>
           <td>${r.summary.totalUsedAh.toFixed(2)}Ah / ${r.summary.finalSocPct.toFixed(1)}%</td>
           <td class="action-cell">
+            <button type="button" class="btn btn-secondary btn-xs" data-act="compare" data-id="${r.id}">比較</button>
             <button type="button" class="btn btn-secondary btn-xs" data-act="load" data-id="${r.id}">復元</button>
             <button type="button" class="btn btn-secondary btn-xs" data-act="csv" data-id="${r.id}">CSV</button>
             <button type="button" class="btn btn-danger btn-xs" data-act="del" data-id="${r.id}">削除</button>
@@ -423,6 +869,8 @@ function recomputeAndRender() {
 function renderActiveTab() {
   if (state.activeTab === 'profile') {
     renderProfileTab();
+  } else if (state.activeTab === 'compare') {
+    renderCompareTab();
   } else if (state.activeTab === 'weight') {
     renderWeightTab();
   } else if (state.activeTab === 'saved') {
@@ -509,9 +957,11 @@ function initEvents() {
   $('btn-preset-overwrite').addEventListener('click', () => {
     const { ok, preset } = updateCustomPreset(state.activePresetId, state.params);
     if (ok && preset) {
+      invalidateCompareCache(`preset:${preset.id}`);
       state.params = preset.params;
       state.presetFeedback = `「${preset.name}」を現在の設定で上書きしました`;
       renderPresetSelector();
+      if (state.activeTab === 'compare') renderCompareTab();
     }
   });
   $('btn-preset-delete').addEventListener('click', () => {
@@ -520,6 +970,7 @@ function initEvents() {
     if (!window.confirm(`カスタムプリセット「${current.name}」を削除しますか？`)) return;
     const { ok } = deleteCustomPreset(current.id);
     if (ok) {
+      invalidateCompareCache(`preset:${current.id}`);
       const fallback = getPresetById('ev_2026');
       state.activePresetId = fallback.id;
       state.params = fallback.params;
@@ -755,6 +1206,166 @@ function initEvents() {
     renderProfileTab();
   });
 
+  // Profile telemetry hover -> crosshair + tooltip + track map marker
+  const profileCanvas = $('canvas-telemetry');
+  profileCanvas.addEventListener('mousemove', e => {
+    const info = getHoverDistanceFromEvent(profileCanvas, e.clientX, TELEMETRY_MARGINS);
+    if (!info) {
+      if (state.profileHoverDistM !== null) {
+        state.profileHoverDistM = null;
+        updateProfileHoverVisuals();
+      }
+      return;
+    }
+    state.profileHoverDistM = info.distM;
+    updateProfileHoverVisuals(info);
+  });
+  profileCanvas.addEventListener('mouseleave', () => {
+    if (state.profileHoverDistM !== null) {
+      state.profileHoverDistM = null;
+      updateProfileHoverVisuals();
+    }
+  });
+
+  // Generic graph comparison controls
+  document.querySelectorAll('[data-compare-preset]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const mode = btn.dataset.comparePreset;
+      const makeSeries = items =>
+        items.map(it => ({
+          uid: `cmp_${state.compare.nextUid++}`,
+          source: it.source,
+          lap: it.lap,
+          visible: true,
+        }));
+
+      if (mode === 'laps') {
+        state.compare.series = makeSeries([
+          { source: 'current', lap: 0 },
+          { source: 'current', lap: 1 },
+          { source: 'current', lap: 2 },
+        ]);
+      } else if (mode === 'ev_years') {
+        state.compare.series = makeSeries([
+          { source: 'preset:ev_2026', lap: 0 },
+          { source: 'preset:ev_2025', lap: 0 },
+        ]);
+      } else if (mode === 'teams_2026') {
+        state.compare.series = makeSeries([
+          { source: 'preset:ev_2026', lap: 0 },
+          { source: 'preset:mono_2026', lap: 0 },
+        ]);
+      } else if (mode === 'current_vs_2025') {
+        state.compare.series = makeSeries([
+          { source: 'current', lap: state.activeLap },
+          { source: 'preset:ev_2025', lap: state.activeLap },
+        ]);
+      }
+      renderCompareTab();
+    });
+  });
+
+  $('btn-compare-add').addEventListener('click', () => {
+    if (state.compare.series.length >= MAX_COMPARE_SERIES) return;
+    const used = new Set(state.compare.series.map(s => `${s.source}:${s.lap}`));
+    const candidates = [
+      { source: 'current', lap: 1 },
+      { source: 'current', lap: 2 },
+      { source: 'current', lap: 0 },
+      { source: 'preset:ev_2025', lap: 0 },
+      { source: 'preset:mono_2026', lap: 0 },
+    ];
+    const picked = candidates.find(c => !used.has(`${c.source}:${c.lap}`)) || { source: 'preset:ev_2026', lap: 0 };
+    state.compare.series.push({
+      uid: `cmp_${state.compare.nextUid++}`,
+      source: picked.source,
+      lap: picked.lap,
+      visible: true,
+    });
+    renderCompareTab();
+  });
+
+  const seriesListEl = $('compare-series-list');
+  seriesListEl.addEventListener('change', e => {
+    const target = e.target.closest('[data-cmp-act]');
+    if (!target) return;
+    const act = target.dataset.cmpAct;
+    const item = state.compare.series.find(s => s.uid === target.dataset.uid);
+    if (!item) return;
+
+    if (act === 'toggle') {
+      item.visible = Boolean(target.checked);
+    } else if (act === 'source') {
+      item.source = target.value;
+    } else if (act === 'lap') {
+      item.lap = Math.max(0, Math.min(2, Number(target.value) || 0));
+    }
+    renderCompareTab();
+  });
+
+  seriesListEl.addEventListener('click', e => {
+    const btn = e.target.closest('button[data-cmp-act]');
+    if (!btn) return;
+    const act = btn.dataset.cmpAct;
+    const idx = state.compare.series.findIndex(s => s.uid === btn.dataset.uid);
+    if (idx < 0) return;
+
+    if (act === 'remove' && state.compare.series.length > 1) {
+      state.compare.series.splice(idx, 1);
+      renderCompareTab();
+    } else if (act === 'make-base' && idx > 0) {
+      const [moved] = state.compare.series.splice(idx, 1);
+      state.compare.series.unshift(moved);
+      renderCompareTab();
+    }
+  });
+
+  $('compare-metric-chips').addEventListener('click', e => {
+    const btn = e.target.closest('.chip[data-cmp-metric]');
+    if (!btn) return;
+    const key = btn.dataset.cmpMetric;
+    const idx = state.compare.metrics.indexOf(key);
+    if (idx >= 0) {
+      state.compare.metrics.splice(idx, 1);
+    } else {
+      state.compare.metrics.push(key);
+    }
+    renderCompareTab();
+  });
+
+  $('btn-compare-metrics-all').addEventListener('click', () => {
+    state.compare.metrics = COMPARE_METRICS.map(m => m.key);
+    renderCompareTab();
+  });
+
+  // Synchronized hover across all comparison metric canvases
+  const compareContainer = $('compare-charts-container');
+  compareContainer.addEventListener('mousemove', e => {
+    const canvas = e.target.closest('canvas[data-compare-metric]');
+    if (!canvas) return;
+    const metricKey = canvas.dataset.compareMetric;
+    const info = getHoverDistanceFromEvent(canvas, e.clientX, COMPARE_MARGINS);
+    if (!info) {
+      if (state.compare.hoverDistM !== null) {
+        state.compare.hoverDistM = null;
+        state.compare.hoverMetricKey = null;
+        updateCompareChartsAndTooltip(buildResolvedCompareSeries());
+      }
+      return;
+    }
+    state.compare.hoverDistM = info.distM;
+    state.compare.hoverMetricKey = metricKey;
+    updateCompareChartsAndTooltip(buildResolvedCompareSeries(), { ...info, metricKey });
+  });
+
+  compareContainer.addEventListener('mouseleave', () => {
+    if (state.compare.hoverDistM !== null) {
+      state.compare.hoverDistM = null;
+      state.compare.hoverMetricKey = null;
+      updateCompareChartsAndTooltip(buildResolvedCompareSeries());
+    }
+  });
+
   // Save to localStorage
   $('btn-save-run').addEventListener('click', () => {
     const input = $('input-save-name');
@@ -772,6 +1383,7 @@ function initEvents() {
       : '保存に失敗しました（ブラウザ容量上限を確認してください）';
     input.value = '';
     if (state.activeTab === 'saved') renderSavedTab();
+    if (state.activeTab === 'compare') renderCompareSeriesControls();
   });
 
   // Export current telemetry CSV & checkpoints Ah CSV
@@ -793,7 +1405,26 @@ function initEvents() {
     const target = state.savedRuns.find(r => r.id === id);
     if (!target) return;
 
-    if (act === 'load') {
+    if (act === 'compare') {
+      const sourceKey = `saved:${target.id}`;
+      const existing = state.compare.series.find(s => s.source === sourceKey);
+      if (existing) {
+        existing.visible = true;
+      } else {
+        const entry = {
+          uid: `cmp_${state.compare.nextUid++}`,
+          source: sourceKey,
+          lap: state.activeLap,
+          visible: true,
+        };
+        if (state.compare.series.length < MAX_COMPARE_SERIES) {
+          state.compare.series.push(entry);
+        } else {
+          state.compare.series[state.compare.series.length - 1] = entry;
+        }
+      }
+      switchTab('compare');
+    } else if (act === 'load') {
       const restored = normalizePresetParams(target.params, target.params?.presetId);
       if (target.params?.officialResultId === undefined && OFFICIAL_RESULTS[restored.presetId]) {
         restored.officialResultId = restored.presetId;
@@ -810,6 +1441,7 @@ function initEvents() {
       const rerun = simulateRace(target.params, { recordTelemetry: true });
       downloadTelemetryCsv(rerun.attacks, target.name);
     } else if (act === 'del') {
+      invalidateCompareCache(`saved:${id}`);
       state.savedRuns = deleteRun(id);
       renderSavedTab();
     }
@@ -827,6 +1459,7 @@ function initEvents() {
   $('btn-clear-saved').addEventListener('click', () => {
     if (!state.savedRuns.length) return;
     if (!window.confirm('localStorageに一時保存されている全シミュレーション結果を削除しますか？')) return;
+    invalidateCompareCache('saved:');
     state.savedRuns = clearRuns();
     renderSavedTab();
   });

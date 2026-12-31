@@ -291,6 +291,7 @@
       <!-- Tabs -->
       <div class="tabs-bar" role="tablist">
         <button class="tab-btn active" data-tab="profile" type="button" role="tab">走行プロファイル</button>
+        <button class="tab-btn" data-tab="compare" type="button" role="tab">グラフ比較</button>
         <button class="tab-btn" data-tab="weight" type="button" role="tab">重量感度分析</button>
         <button class="tab-btn" data-tab="saved" type="button" role="tab">保存結果の比較・出力</button>
       </div>
@@ -319,8 +320,11 @@
           <div class="canvas-wrap map-wrap">
             <canvas id="canvas-map"></canvas>
           </div>
-          <div class="canvas-wrap telemetry-wrap">
-            <canvas id="canvas-telemetry"></canvas>
+          <div class="chart-stage">
+            <div class="canvas-wrap telemetry-wrap">
+              <canvas id="canvas-telemetry"></canvas>
+            </div>
+            <div id="tooltip-profile" class="chart-tooltip" hidden></div>
           </div>
           <div id="lap-detail-bar" class="detail-strip"></div>
 
@@ -349,7 +353,62 @@
         </div>
       </div>
 
-      <!-- Tab 2: Weight Sensitivity -->
+      <!-- Tab 2: Generic Graph Comparison -->
+      <div id="tab-compare" class="tab-panel">
+        <div class="panel chart-panel">
+          <div class="compare-header">
+            <div class="toolbar-group">
+              <strong>比較する系列（最大4本・1本目が基準）</strong>
+              <span class="hint-inline">「現在の設定」は左パネル変更にリアルタイム追従します</span>
+            </div>
+            <div class="toolbar-group">
+              <span class="toolbar-label">クイック比較:</span>
+              <button type="button" class="chip" data-compare-preset="laps">現在: 1st/2nd/3rd</button>
+              <button type="button" class="chip" data-compare-preset="ev_years">2026 vs 2025 (EV部)</button>
+              <button type="button" class="chip" data-compare-preset="teams_2026">EV部 vs 工房 (2026)</button>
+              <button type="button" class="chip" data-compare-preset="current_vs_2025">現在 vs 2025 EV部</button>
+            </div>
+          </div>
+
+          <div id="compare-series-list" class="compare-series-list"></div>
+
+          <div class="compare-controls-row">
+            <button id="btn-compare-add" class="btn btn-secondary btn-xs" type="button">+ 系列を追加</button>
+            <div class="toolbar-group">
+              <span class="toolbar-label">表示指標:</span>
+              <div id="compare-metric-chips" class="seg-inline metric-chip-list"></div>
+              <button id="btn-compare-metrics-all" class="btn-link" type="button">すべて表示</button>
+            </div>
+          </div>
+
+          <div id="compare-charts-container" class="compare-charts-container"></div>
+
+          <div class="chart-toolbar" style="margin-top:4px;">
+            <div>
+              <strong>比較サマリー</strong>
+              <span class="hint-inline">1本目の表示系列を基準とした差分を表示</span>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>系列</th>
+                  <th>条件（総重量 / 駆動 / 天候）</th>
+                  <th>ラップタイム（基準比）</th>
+                  <th>消費Ah（基準比）</th>
+                  <th>消費Wh</th>
+                  <th>平均 / 最高速度</th>
+                  <th>終了時SOC</th>
+                </tr>
+              </thead>
+              <tbody id="tbody-compare-summary"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tab 3: Weight Sensitivity -->
       <div id="tab-weight" class="tab-panel">
         <div class="panel chart-panel">
           <div class="chart-toolbar">

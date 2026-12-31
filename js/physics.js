@@ -378,6 +378,7 @@ function simulateLapWithCruise(params, startUsedAh, vTarget, recordTelemetry = f
     if (recordTelemetry && (d >= nextSampleD || d >= COURSE_LENGTH_M)) {
       telemetry.push({
         d: Math.round(d),
+        t: +t.toFixed(2),
         elev: pt.elev,
         gradePct: +(pt.grade * 100).toFixed(2),
         x: pt.x,
@@ -386,6 +387,7 @@ function simulateLapWithCruise(params, startUsedAh, vTarget, recordTelemetry = f
         currentA: +iPack.toFixed(2),
         voltageV: +vTerm.toFixed(2),
         powerW: +pBatt.toFixed(1),
+        lapAh: +(usedAh - startUsedAh).toFixed(4),
         usedAh: +usedAh.toFixed(4),
         socPct: +(Math.max(0, 1 - usedAh / packCapAh) * 100).toFixed(1),
       });
