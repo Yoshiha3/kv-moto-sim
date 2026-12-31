@@ -1,6 +1,6 @@
 // Temporary persistence in localStorage and on-demand CSV / JSON export.
 
-import { formatTime, ROAD_CONDITIONS } from './physics.js';
+import { formatTime, ROAD_CONDITIONS, DRIVE_TYPES } from './physics.js';
 
 const STORAGE_KEY = 'kv_moto_sim_runs_v1';
 const MAX_SAVED_RUNS = 40;
@@ -195,6 +195,10 @@ export function downloadSavedSummaryCsv(runs) {
     '条件名',
     '保存日時',
     'バッテリー構成',
+    '駆動方式',
+    'タイヤ側歯数_T',
+    'モーター側歯数_T',
+    'ギア効率',
     '気温_C',
     '路面状況',
     '車体重量_kg',
@@ -231,6 +235,10 @@ export function downloadSavedSummaryCsv(runs) {
       r.name,
       new Date(r.savedAt).toLocaleString('ja-JP'),
       p.batteryConfig,
+      (DRIVE_TYPES[p.driveType] || DRIVE_TYPES.dd).label,
+      p.driveType === 'gear' ? (p.wheelTeeth ?? 180) : '',
+      p.driveType === 'gear' ? (p.motorTeeth ?? '') : '',
+      p.driveType === 'gear' ? (p.gearEff ?? 0.95) : 1.0,
       p.ambientTempC ?? 20,
       (ROAD_CONDITIONS[p.roadCondition] || ROAD_CONDITIONS.dry).label,
       p.vehicleMassKg,

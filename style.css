@@ -131,6 +131,42 @@ input[type="text"] {
   width: 100%;
 }
 
+.input-select-sm {
+  padding: 5px 6px;
+  font-size: 12px;
+}
+
+.preset-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.preset-form {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+  padding: 8px;
+  background: #0f172a;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.preset-form input[type="text"] {
+  width: 100%;
+}
+
+.preset-form-actions {
+  display: flex;
+  gap: 6px;
+  justify-content: flex-end;
+}
+
+.gear-fields {
+  margin-top: 10px;
+}
+
 input[type="number"] {
   width: 78px;
   text-align: right;
@@ -312,6 +348,14 @@ input[type="range"] {
 
 .btn-link:hover {
   text-decoration: underline;
+}
+
+.btn-link-danger {
+  color: #fca5a5;
+}
+
+[hidden] {
+  display: none !important;
 }
 
 .badge {

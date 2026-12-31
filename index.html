@@ -10,7 +10,7 @@
   <header class="topbar">
     <div class="topbar-title">
       <h1>KV-Moto 鈴鹿走行シミュレーター</h1>
-      <span class="subtitle">鈴鹿フルコース 5,807m / eneloop BK-3MCD×40本 / インホイールDD・回生なし</span>
+      <span class="subtitle">鈴鹿フルコース 5,807m / eneloop BK-3MCD×40本 / DD・ギア駆動対応 / 回生なし</span>
     </div>
     <div class="topbar-actions">
       <button id="btn-export-current-csv" class="btn btn-secondary" type="button">現在テレメトリCSV</button>
@@ -24,13 +24,23 @@
     <!-- Left Panel: Controls -->
     <aside class="panel controls-panel">
       <section class="control-group">
-        <h2>ベース車両プリセット</h2>
-        <select id="preset-select" class="input-select">
-          <option value="ev_2026">近大高専ソーラーカー・EV部 (2026 / 40直列)</option>
-          <option value="ev_2025">近大高専ソーラーカー・EV部 (2025 / 40直列)</option>
-          <option value="mono_2026">近大高専ものづくり工房 (2026 / 40直列)</option>
-          <option value="mono_2025">近大高専ものづくり工房 (2025 / 20直×2並列)</option>
-        </select>
+        <div class="group-header">
+          <h2>車両・試合プリセット</h2>
+          <div class="preset-actions">
+            <button id="btn-preset-new-toggle" class="btn-link" type="button">+ 新規作成</button>
+            <button id="btn-preset-overwrite" class="btn-link" type="button" hidden>上書き</button>
+            <button id="btn-preset-delete" class="btn-link btn-link-danger" type="button" hidden>削除</button>
+          </div>
+        </div>
+        <select id="preset-select" class="input-select"></select>
+        <div id="preset-create-form" class="preset-form" hidden>
+          <input id="input-preset-name" type="text" placeholder="プリセット名（例: 工房2026 19T案）" maxlength="40" />
+          <input id="input-preset-note" type="text" placeholder="メモ（任意）" maxlength="80" />
+          <div class="preset-form-actions">
+            <button id="btn-preset-save-new" class="btn btn-primary btn-xs" type="button">現在の設定を保存</button>
+            <button id="btn-preset-cancel-new" class="btn btn-secondary btn-xs" type="button">キャンセル</button>
+          </div>
+        </div>
         <p id="preset-note" class="hint-text"></p>
       </section>
 
@@ -55,6 +65,52 @@
           </div>
           <input id="rng-rider-mass" type="range" min="35" max="90" step="0.5" value="58" />
         </label>
+      </section>
+
+      <section class="control-group">
+        <div class="group-header">
+          <h2 title="インホイールDDと平歯車ギア駆動を切り替えられます">駆動方式・ギア</h2>
+          <span id="gear-ratio-pill" class="pill" hidden>減速比 <strong id="gear-ratio-display">8.57</strong></span>
+        </div>
+
+        <div class="seg-control" role="group" aria-label="駆動方式">
+          <button type="button" class="seg-btn active" data-drive="dd">インホイールDD</button>
+          <button type="button" class="seg-btn" data-drive="gear">ギア駆動</button>
+        </div>
+
+        <div id="gear-fields" class="gear-fields" hidden>
+          <label class="field">
+            <div class="field-row">
+              <span>モーター側ギア歯数 [T]</span>
+              <input id="num-motor-teeth" type="number" min="10" max="60" step="1" value="21" />
+            </div>
+            <input id="rng-motor-teeth" type="range" min="15" max="25" step="1" value="21" />
+          </label>
+
+          <div class="two-col">
+            <label class="mini-field" title="タイヤ側の従動ギア歯数（ものづくり工房: 180T）">
+              <span>タイヤ側歯数 [T]</span>
+              <input id="num-wheel-teeth" type="number" min="40" max="300" step="1" value="180" />
+            </label>
+            <label class="mini-field" title="平歯車1段などのギア伝達効率（モーター単体効率とは別に掛かります）">
+              <span>ギア伝達効率 [%]</span>
+              <input id="num-gear-eff" type="number" min="70" max="100" step="0.5" value="95" />
+            </label>
+            <label class="mini-field" title="駆動輪タイヤの外径（20インチエコランタイヤ: 20）">
+              <span>タイヤ外径 [inch]</span>
+              <input id="num-tire-inch" type="number" min="12" max="28" step="0.5" value="20" />
+            </label>
+            <label class="mini-field" title="基準電圧時のモーター無負荷回転数（ものづくり工房: 3790rpm）">
+              <span>無負荷回転数 [rpm]</span>
+              <input id="num-motor-rpm" type="number" min="500" max="10000" step="10" value="3790" />
+            </label>
+            <label class="mini-field" title="無負荷回転数を測定した基準電圧（ものづくり工房: 52V）">
+              <span>基準電圧 [V]</span>
+              <input id="num-motor-ref-v" type="number" min="12" max="72" step="1" value="52" />
+            </label>
+          </div>
+        </div>
+        <p id="drivetrain-hint" class="hint-text"></p>
       </section>
 
       <section class="control-group">
@@ -96,7 +152,7 @@
         <label class="field">
           <div class="field-row">
             <span>操作効率 [%]</span>
-            <input id="num-driver-eff" type="number" min="60" max="100" step="0.5" value="80" />
+            <input id="num-driver-eff" type="number" min="60" max="100" step="0.1" value="80" />
           </div>
           <input id="rng-driver-eff" type="range" min="65" max="100" step="0.5" value="80" />
         </label>
@@ -188,6 +244,10 @@
             <label class="mini-field" title="走行方向に対する風速（+: 向かい風 / -: 追い風）">
               <span>風速 (+向かい) [m/s]</span>
               <input id="num-wind" type="number" min="-8" max="8" step="0.5" value="0" />
+            </label>
+            <label class="mini-field" title="KPIカードの差分表示に使う公式実績">
+              <span>比較する公式実績</span>
+              <select id="select-official-result" class="input-select input-select-sm"></select>
             </label>
           </div>
         </div>

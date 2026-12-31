@@ -2,17 +2,24 @@
 
 import { OFFICIAL_RESULTS, CHECKPOINTS } from './course-data.js';
 import {
-  DEFAULT_PARAMS,
-  TEAM_PRESETS,
   ROAD_CONDITIONS,
   WEATHER_PRESETS,
   resolveEnvironment,
+  resolveDrivetrain,
   getBatteryTopology,
   simulateRace,
   runWeightSweep,
   formatTime,
   formatDelta,
 } from './physics.js';
+import {
+  listPresets,
+  getPresetById,
+  createCustomPreset,
+  updateCustomPreset,
+  deleteCustomPreset,
+  normalizePresetParams,
+} from './presets.js';
 import {
   loadSavedRuns,
   saveRun,
@@ -31,8 +38,12 @@ import {
   drawSavedComparisonChart,
 } from './charts.js';
 
+const initialPreset = getPresetById('ev_2026');
+
 const state = {
-  params: structuredClone(TEAM_PRESETS.ev_2026),
+  activePresetId: initialPreset.id,
+  params: initialPreset.params,
+  presetFeedback: '',
   activeTab: 'profile',
   activeLap: 0,
   mapMetric: 'speedKmh',
@@ -43,19 +54,91 @@ const state = {
 
 const $ = id => document.getElementById(id);
 
+function getOfficialResult() {
+  return OFFICIAL_RESULTS[state.params.officialResultId] || null;
+}
+
+function populateOfficialSelect() {
+  const sel = $('select-official-result');
+  sel.innerHTML = '';
+  const noneOpt = document.createElement('option');
+  noneOpt.value = '';
+  noneOpt.textContent = '比較なし';
+  sel.appendChild(noneOpt);
+  for (const res of Object.values(OFFICIAL_RESULTS)) {
+    const opt = document.createElement('option');
+    opt.value = res.id;
+    opt.textContent = res.label;
+    sel.appendChild(opt);
+  }
+}
+
+function renderPresetSelector() {
+  const { defaults, custom } = listPresets();
+  const sel = $('preset-select');
+  sel.innerHTML = '';
+
+  const defGroup = document.createElement('optgroup');
+  defGroup.label = 'デフォルトプリセット';
+  for (const p of defaults) {
+    const opt = document.createElement('option');
+    opt.value = p.id;
+    opt.textContent = p.name;
+    defGroup.appendChild(opt);
+  }
+  sel.appendChild(defGroup);
+
+  if (custom.length) {
+    const customGroup = document.createElement('optgroup');
+    customGroup.label = 'カスタムプリセット';
+    for (const p of custom) {
+      const opt = document.createElement('option');
+      opt.value = p.id;
+      opt.textContent = p.name;
+      customGroup.appendChild(opt);
+    }
+    sel.appendChild(customGroup);
+  }
+
+  const active = getPresetById(state.activePresetId) || defaults[0];
+  state.activePresetId = active.id;
+  sel.value = active.id;
+
+  const isCustom = !active.isDefault;
+  $('btn-preset-overwrite').hidden = !isCustom;
+  $('btn-preset-delete').hidden = !isCustom;
+
+  if (state.presetFeedback) {
+    $('preset-note').textContent = state.presetFeedback;
+  } else {
+    const off = getOfficialResult();
+    const parts = [];
+    if (active.note) parts.push(active.note);
+    if (off) parts.push(`公式: ${off.totalStr}`);
+    $('preset-note').textContent = parts.join(' / ');
+  }
+}
+
 function syncControlsFromParams() {
   const p = state.params;
-  $('preset-select').value = p.presetId || 'ev_2026';
-  const off = OFFICIAL_RESULTS[p.presetId];
-  $('preset-note').textContent = off
-    ? `${off.note} / 公式: ${off.totalStr}`
-    : '';
+  renderPresetSelector();
 
   $('num-vehicle-mass').value = p.vehicleMassKg;
   $('rng-vehicle-mass').value = p.vehicleMassKg;
   $('num-rider-mass').value = p.riderMassKg;
   $('rng-rider-mass').value = p.riderMassKg;
   $('total-mass-display').textContent = (p.vehicleMassKg + p.riderMassKg).toFixed(1);
+
+  document.querySelectorAll('.seg-btn[data-drive]').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.drive === p.driveType);
+  });
+  $('num-motor-teeth').value = p.motorTeeth;
+  $('rng-motor-teeth').value = Math.max(15, Math.min(25, p.motorTeeth));
+  $('num-wheel-teeth').value = p.wheelTeeth;
+  $('num-gear-eff').value = +(p.gearEff * 100).toFixed(1);
+  $('num-tire-inch').value = p.tireDiameterInch;
+  $('num-motor-rpm').value = p.motorNoLoadRpm;
+  $('num-motor-ref-v').value = p.motorRefVolt;
 
   $('num-temp').value = p.ambientTempC;
   $('rng-temp').value = Math.max(0, Math.min(35, p.ambientTempC));
@@ -89,9 +172,26 @@ function syncControlsFromParams() {
   $('num-max-a').value = p.maxCurrentA;
   $('num-max-w').value = p.maxPowerW;
   $('num-wind').value = p.windMs;
+  $('select-official-result').value = p.officialResultId || '';
 
+  updateDrivetrainHint();
   updateEnvHint();
   updatePackHint();
+}
+
+function updateDrivetrainHint() {
+  const p = state.params;
+  const dt = resolveDrivetrain(p);
+  $('gear-fields').hidden = !dt.isGear;
+  $('gear-ratio-pill').hidden = !dt.isGear;
+  if (dt.isGear) {
+    $('gear-ratio-display').textContent = dt.gearRatio.toFixed(2);
+    $('drivetrain-hint').textContent =
+      `無負荷車速 ${dt.noLoadSpeedKmh.toFixed(1)} km/h (@${p.motorRefVolt}V) / 実効機械効率 ${(dt.mechEff * 100).toFixed(1)}%`;
+  } else {
+    $('drivetrain-hint').textContent =
+      `ギアなし直結 / 実効機械効率 ${(dt.mechEff * 100).toFixed(1)}%`;
+  }
 }
 
 function syncWeatherPresetChips() {
@@ -126,7 +226,7 @@ function updatePackHint() {
 
 function renderSummary() {
   const sim = state.simResult;
-  const off = OFFICIAL_RESULTS[state.params.presetId];
+  const off = getOfficialResult();
 
   const totalEl = $('kpi-total');
   totalEl.textContent = sim.totalStr;
@@ -216,7 +316,7 @@ function renderWeightTab() {
     state.sweepResult = runWeightSweep(state.params);
   }
   const sweep = state.sweepResult;
-  const off = OFFICIAL_RESULTS[state.params.presetId];
+  const off = getOfficialResult();
   drawWeightSweepChart($('canvas-sweep'), sweep, off?.totalSec ?? null);
 
   $('weight-sensitivity-note').textContent =
@@ -278,7 +378,10 @@ function renderSavedTab() {
       });
       const roadLabel = (ROAD_CONDITIONS[r.params?.roadCondition] || ROAD_CONDITIONS.dry).label;
       const tempVal = r.params?.ambientTempC ?? 20;
-      const envLine = `${tempVal}℃・${roadLabel}`;
+      const driveInfo = r.params?.driveType === 'gear'
+        ? ` / ${r.params.wheelTeeth ?? 180}:${r.params.motorTeeth ?? 21}T`
+        : '';
+      const envLine = `${tempVal}℃・${roadLabel}${driveInfo}`;
       return `
         <tr>
           <td><strong>${escapeHtml(r.name)}</strong><div style="font-size:11px;color:#94a3b8;">${dateStr}</div></td>
@@ -309,6 +412,7 @@ function recomputeAndRender() {
   state.simResult = simulateRace(state.params, { recordTelemetry: true });
   state.sweepResult = null; // lazily computed when weight tab is visible
   $('total-mass-display').textContent = state.simResult.totalMassKg.toFixed(1);
+  updateDrivetrainHint();
   syncWeatherPresetChips();
   updateEnvHint();
   updatePackHint();
@@ -359,19 +463,128 @@ function bindSliderAndNumber(rangeId, numId, onValue) {
 }
 
 function initEvents() {
-  // Preset switcher (preserves current weather & road condition)
+  // Preset switcher (loads full preset including weather & drivetrain)
   $('preset-select').addEventListener('change', e => {
-    const id = e.target.value;
-    if (TEAM_PRESETS[id]) {
-      const { ambientTempC, roadCondition } = state.params;
-      state.params = {
-        ...structuredClone(TEAM_PRESETS[id]),
-        ambientTempC,
-        roadCondition,
-      };
+    const preset = getPresetById(e.target.value);
+    if (!preset) return;
+    state.activePresetId = preset.id;
+    state.params = preset.params;
+    state.presetFeedback = '';
+    $('preset-create-form').hidden = true;
+    syncControlsFromParams();
+    recomputeAndRender();
+  });
+
+  // Custom preset create / overwrite / delete
+  $('btn-preset-new-toggle').addEventListener('click', () => {
+    const form = $('preset-create-form');
+    form.hidden = !form.hidden;
+    if (!form.hidden) {
+      const current = getPresetById(state.activePresetId);
+      $('input-preset-name').value = '';
+      $('input-preset-note').value = '';
+      $('input-preset-name').placeholder = current ? `例: ${current.name.slice(0, 14)} 改` : 'プリセット名';
+      $('input-preset-name').focus();
+    }
+  });
+  $('btn-preset-cancel-new').addEventListener('click', () => {
+    $('preset-create-form').hidden = true;
+  });
+  $('btn-preset-save-new').addEventListener('click', () => {
+    const name = $('input-preset-name').value.trim();
+    const note = $('input-preset-note').value.trim();
+    const { ok, preset } = createCustomPreset(name, state.params, note);
+    if (ok && preset) {
+      state.activePresetId = preset.id;
+      state.params = preset.params;
+      state.presetFeedback = `「${preset.name}」をカスタムプリセットに保存しました`;
+      $('preset-create-form').hidden = true;
+      syncControlsFromParams();
+      recomputeAndRender();
+    } else {
+      state.presetFeedback = 'プリセットの保存に失敗しました（ブラウザ容量上限を確認してください）';
+      renderPresetSelector();
+    }
+  });
+  $('btn-preset-overwrite').addEventListener('click', () => {
+    const { ok, preset } = updateCustomPreset(state.activePresetId, state.params);
+    if (ok && preset) {
+      state.params = preset.params;
+      state.presetFeedback = `「${preset.name}」を現在の設定で上書きしました`;
+      renderPresetSelector();
+    }
+  });
+  $('btn-preset-delete').addEventListener('click', () => {
+    const current = getPresetById(state.activePresetId);
+    if (!current || current.isDefault) return;
+    if (!window.confirm(`カスタムプリセット「${current.name}」を削除しますか？`)) return;
+    const { ok } = deleteCustomPreset(current.id);
+    if (ok) {
+      const fallback = getPresetById('ev_2026');
+      state.activePresetId = fallback.id;
+      state.params = fallback.params;
+      state.presetFeedback = `「${current.name}」を削除しました`;
       syncControlsFromParams();
       recomputeAndRender();
     }
+  });
+
+  // Drivetrain type & gear settings
+  document.querySelectorAll('.seg-btn[data-drive]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const next = btn.dataset.drive;
+      if ((next !== 'dd' && next !== 'gear') || state.params.driveType === next) return;
+      state.params.driveType = next;
+      if (next === 'gear' && state.params.gearEff >= 0.999) {
+        state.params.gearEff = 0.95;
+      }
+      syncControlsFromParams();
+      recomputeAndRender();
+    });
+  });
+  bindSliderAndNumber('rng-motor-teeth', 'num-motor-teeth', v => {
+    state.params.motorTeeth = Math.max(8, Math.round(v));
+  });
+  $('num-wheel-teeth').addEventListener('input', e => {
+    const v = parseFloat(e.target.value);
+    if (!Number.isNaN(v) && v >= 20) {
+      state.params.wheelTeeth = Math.round(v);
+      recomputeAndRender();
+    }
+  });
+  $('num-gear-eff').addEventListener('input', e => {
+    const v = parseFloat(e.target.value);
+    if (!Number.isNaN(v) && v >= 50) {
+      state.params.gearEff = Math.min(1.0, Math.max(0.5, v / 100));
+      recomputeAndRender();
+    }
+  });
+  $('num-tire-inch').addEventListener('input', e => {
+    const v = parseFloat(e.target.value);
+    if (!Number.isNaN(v) && v >= 8) {
+      state.params.tireDiameterInch = v;
+      recomputeAndRender();
+    }
+  });
+  $('num-motor-rpm').addEventListener('input', e => {
+    const v = parseFloat(e.target.value);
+    if (!Number.isNaN(v) && v >= 100) {
+      state.params.motorNoLoadRpm = v;
+      recomputeAndRender();
+    }
+  });
+  $('num-motor-ref-v').addEventListener('input', e => {
+    const v = parseFloat(e.target.value);
+    if (!Number.isNaN(v) && v >= 5) {
+      state.params.motorRefVolt = v;
+      recomputeAndRender();
+    }
+  });
+  $('select-official-result').addEventListener('change', e => {
+    state.params.officialResultId = e.target.value || '';
+    state.presetFeedback = '';
+    renderPresetSelector();
+    recomputeAndRender();
   });
 
   // Weather & road condition controls
@@ -545,9 +758,10 @@ function initEvents() {
   // Save to localStorage
   $('btn-save-run').addEventListener('click', () => {
     const input = $('input-save-name');
-    const off = OFFICIAL_RESULTS[state.params.presetId];
+    const activePreset = getPresetById(state.activePresetId);
     const roadLabel = (ROAD_CONDITIONS[state.params.roadCondition] || ROAD_CONDITIONS.dry).label;
-    const autoName = `${off ? off.label.split(' ')[0] : '条件'} ${state.simResult.totalMassKg}kg ${state.params.ambientTempC}℃/${roadLabel}`;
+    const baseLabel = activePreset ? activePreset.name.split(' ')[0] : '条件';
+    const autoName = `${baseLabel} ${state.simResult.totalMassKg}kg ${state.params.ambientTempC}℃/${roadLabel}`;
     const name = input.value.trim() || autoName;
     const { ok, runs } = saveRun(name, state.simResult);
     state.savedRuns = runs;
@@ -563,11 +777,11 @@ function initEvents() {
   // Export current telemetry CSV & checkpoints Ah CSV
   $('btn-export-current-csv').addEventListener('click', () => {
     if (!state.simResult) return;
-    downloadTelemetryCsv(state.simResult.attacks, `${state.params.presetId}_${state.simResult.totalMassKg}kg`);
+    downloadTelemetryCsv(state.simResult.attacks, `${state.activePresetId}_${state.simResult.totalMassKg}kg`);
   });
   $('btn-export-cp-csv').addEventListener('click', () => {
     if (!state.simResult) return;
-    downloadCheckpointsCsv(state.simResult, `${state.params.presetId}_${state.simResult.totalMassKg}kg`);
+    downloadCheckpointsCsv(state.simResult, `${state.activePresetId}_${state.simResult.totalMassKg}kg`);
   });
 
   // Saved runs table actions (event delegation)
@@ -580,7 +794,15 @@ function initEvents() {
     if (!target) return;
 
     if (act === 'load') {
-      state.params = { ...structuredClone(DEFAULT_PARAMS), ...structuredClone(target.params) };
+      const restored = normalizePresetParams(target.params, target.params?.presetId);
+      if (target.params?.officialResultId === undefined && OFFICIAL_RESULTS[restored.presetId]) {
+        restored.officialResultId = restored.presetId;
+      }
+      if (getPresetById(restored.presetId)) {
+        state.activePresetId = restored.presetId;
+      }
+      state.params = restored;
+      state.presetFeedback = '';
       syncControlsFromParams();
       recomputeAndRender();
       $('save-feedback').textContent = `「${target.name}」の条件を復元しました`;
@@ -618,6 +840,7 @@ function initEvents() {
 }
 
 function bootstrap() {
+  populateOfficialSelect();
   state.savedRuns = loadSavedRuns();
   $('saved-count-badge').textContent = String(state.savedRuns.length);
   syncControlsFromParams();
