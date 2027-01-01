@@ -1,4 +1,4 @@
-/* Header shell, topbar, Chrome-style mode tabs, page grid layout, and drawer/FAB shells */
+/* Header shell, VSCode-style workspace grid (Primary Sidebar + Main Visualizer), and drawer/FAB shells */
 
 .app-header-shell {
   background: var(--header-strip-bg);
@@ -10,9 +10,45 @@
   justify-content: space-between;
   align-items: center;
   gap: 12px;
-  max-width: 1520px;
+  max-width: 1560px;
   margin: 0 auto;
-  padding: 12px 24px 8px;
+  padding: 10px 20px;
+}
+
+.topbar-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.sidebar-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  flex-shrink: 0;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-control);
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+  box-shadow: var(--shadow-card);
+  transition: background-color 0.15s, border-color 0.15s, color 0.15s;
+}
+
+.sidebar-toggle-btn:hover {
+  background: var(--surface-hover);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.sidebar-toggle-btn svg {
+  width: 17px;
+  height: 17px;
+  display: block;
 }
 
 .topbar-title {
@@ -21,7 +57,7 @@
 
 .topbar-title h1 {
   margin: 0;
-  font-size: 18px;
+  font-size: 17.5px;
   font-weight: 700;
   letter-spacing: 0.01em;
   color: var(--text-strong);
@@ -70,18 +106,27 @@
 }
 
 .drawer-backdrop,
-.controls-drawer-header,
+.mobile-close-btn,
 .mobile-fab-controls {
   display: none;
 }
 
 .layout {
   display: grid;
-  grid-template-columns: 340px minmax(0, 1fr);
+  grid-template-columns: 356px minmax(0, 1fr);
   gap: 20px;
-  padding: 14px 24px 36px;
-  max-width: 1520px;
+  padding: 16px 20px 36px;
+  max-width: 1560px;
   margin: 0 auto;
+  align-items: start;
+}
+
+.layout.sidebar-collapsed {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.layout.sidebar-collapsed .controls-panel {
+  display: none;
 }
 
 .panel {
@@ -93,18 +138,20 @@
 
 .controls-panel {
   align-self: start;
-  padding: 18px;
+  padding: 0;
+  overflow: hidden;
 }
 
 .controls-body {
   display: flex;
   flex-direction: column;
-  gap: 22px;
+  gap: 20px;
+  padding: 16px;
 }
 
 .main-area {
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 16px;
   min-width: 0;
 }
