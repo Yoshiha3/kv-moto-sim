@@ -18,9 +18,10 @@ import {
   getStorageStats,
   drawSavedComparisonChart,
 } from '../js/features/saved.js';
-import { TELEMETRY_MARGINS, drawTrackMap, drawTelemetryChart } from '../js/features/profile.js';
+import { TELEMETRY_MARGINS, getTelemetryMargins, drawTrackMap, drawTelemetryChart } from '../js/features/profile.js';
 import {
   COMPARE_MARGINS,
+  getCompareMargins,
   COMPARE_METRICS,
   createValueSimCache,
   drawCompareMetricChart,
@@ -241,6 +242,49 @@ describe('feature charts: canvas smoke tests (finished, DNF, empty, hover)', () 
       }
       drawCompareMetricChart(cmpCanvas, [{ visible: false, color: '#fff', attack: ev2026Sim.attacks[0] }], COMPARE_METRICS[0], 1000);
       assert.ok(COMPARE_MARGINS.left > 0 && mapCanvas._calls.length > 0 && cmpCanvas._calls.length > 0);
+    } finally {
+      if (prevWindow === undefined) delete globalThis.window;
+      else globalThis.window = prevWindow;
+    }
+  });
+
+  it('renders all 5 chart types cleanly on compact mobile widths (< 520px) with responsive margins', () => {
+    const prevWindow = globalThis.window;
+    globalThis.window = { devicePixelRatio: 2 };
+    try {
+      assert.ok(getTelemetryMargins(340).left < TELEMETRY_MARGINS.left);
+      assert.deepEqual(getTelemetryMargins(600), TELEMETRY_MARGINS);
+      assert.ok(getCompareMargins(340).left < COMPARE_MARGINS.left);
+      assert.deepEqual(getCompareMargins(600), COMPARE_MARGINS);
+
+      const mobileMap = createMockCanvas(340, 225);
+      drawTrackMap(mobileMap, ev2026Sim.attacks[0], 'speedKmh', 2500);
+      drawTrackMap(mobileMap, mono2025Sim.attacks[2], 'currentA', null);
+
+      const mobileTel = createMockCanvas(340, 215);
+      drawTelemetryChart(mobileTel, ev2026Sim.attacks[0], 1990);
+
+      const mobileSweep = createMockCanvas(340, 245);
+      const sweep = runWeightSweep(DEFAULT_PRESETS[0].params, [-4, -2, 0, 2, 4]);
+      drawWeightSweepChart(mobileSweep, sweep, 2241.264);
+      drawWeightSweepChart(mobileSweep, { points: [{ deltaKg: 0, totalMassKg: 72, allFinished: false, totalSec: null }], secPerKg: null }, null);
+
+      const mobileSaved = createMockCanvas(340, 240);
+      drawSavedComparisonChart(mobileSaved, []);
+      drawSavedComparisonChart(mobileSaved, [
+        { name: '長いモバイル検証条件名12345', summary: { totalMassKg: 72, allFinished: true, totalSec: 2242, totalStr: "37'22.318" }, attacks: ev2026Sim.attacks },
+      ]);
+
+      const mobileCmp = createMockCanvas(340, 165);
+      const series = [
+        { visible: true, color: '#38bdf8', attack: ev2026Sim.attacks[0] },
+        { visible: true, color: '#f59e0b', attack: mono2025Sim.attacks[2] },
+      ];
+      for (const metric of COMPARE_METRICS) {
+        drawCompareMetricChart(mobileCmp, series, metric, 2000);
+      }
+
+      assert.ok(mobileMap._calls.length > 0 && mobileTel._calls.length > 0 && mobileSaved._calls.length > 0);
     } finally {
       if (prevWindow === undefined) delete globalThis.window;
       else globalThis.window = prevWindow;
