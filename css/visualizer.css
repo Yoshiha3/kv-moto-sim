@@ -488,6 +488,7 @@
     height: auto;
     overflow: visible;
     overflow-x: clip;
+    background: var(--workspace-bg);
   }
 
   .sidebar-toggle-btn {
@@ -502,9 +503,16 @@
     padding: 0 14px;
   }
 
+  .app-header-shell {
+    border-bottom: none;
+  }
+
   .main-area {
     height: auto;
     overflow: visible;
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
   }
 
   .visualizer-scroll-body {
