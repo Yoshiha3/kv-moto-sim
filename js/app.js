@@ -6,6 +6,7 @@ import { getPresetById } from './presets.js';
 import { formatTime, formatDelta } from './format.js';
 import { downloadTelemetryCsv } from './export.js';
 import { bindHorizontalScrollLock } from './scroll-lock.js';
+import { initTheme } from './theme.js';
 import { createControls } from './features/controls.js';
 import { createProfileTab } from './features/profile.js';
 import { createCompareTab } from './features/compare.js';
@@ -199,7 +200,31 @@ function switchTab(tabName) {
   renderActiveTab();
 }
 
+function syncThemeSwitcher(mode) {
+  const switcher = document.getElementById('theme-switcher');
+  if (!switcher) return;
+  switcher.querySelectorAll('.theme-btn[data-theme-mode]').forEach(btn => {
+    const active = btn.dataset.themeMode === mode;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-pressed', String(active));
+  });
+}
+
 function bootstrap() {
+  const themeController = initTheme({
+    onChange({ mode }) {
+      syncThemeSwitcher(mode);
+      renderActiveTab();
+    },
+  });
+  syncThemeSwitcher(themeController.getMode());
+
+  document.getElementById('theme-switcher')?.addEventListener('click', e => {
+    const btn = e.target.closest('.theme-btn[data-theme-mode]');
+    if (!btn) return;
+    themeController.setMode(btn.dataset.themeMode);
+  });
+
   controls.init();
   profileTab.init();
   compareTab.init();

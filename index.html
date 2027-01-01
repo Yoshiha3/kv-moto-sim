@@ -4,6 +4,21 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>KV-Moto 鈴鹿走行シミュレーター | 近大高専</title>
+  <script>
+    (function () {
+      try {
+        var mode = localStorage.getItem('kv_moto_sim_theme_v1');
+        if (mode !== 'light' && mode !== 'dark' && mode !== 'auto') mode = 'auto';
+        var resolved = mode === 'auto'
+          ? (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark')
+          : mode;
+        var root = document.documentElement;
+        root.dataset.theme = resolved;
+        root.dataset.themeMode = mode;
+        root.style.colorScheme = resolved;
+      } catch (_) {}
+    })();
+  </script>
   <link rel="stylesheet" href="./style.css" />
 </head>
 <body>
@@ -11,6 +26,11 @@
     <div class="topbar-title">
       <h1>KV-Moto 鈴鹿走行シミュレーター</h1>
       <span class="subtitle">鈴鹿フルコース 5,807m / eneloop BK-3MCD×40本 / DD・ギア駆動対応 / 回生なし</span>
+    </div>
+    <div id="theme-switcher" class="theme-switcher" role="group" aria-label="表示テーマ">
+      <button type="button" class="theme-btn active" data-theme-mode="auto" aria-pressed="true">自動</button>
+      <button type="button" class="theme-btn" data-theme-mode="light" aria-pressed="false">ライト</button>
+      <button type="button" class="theme-btn" data-theme-mode="dark" aria-pressed="false">ダーク</button>
     </div>
   </header>
 
