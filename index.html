@@ -89,7 +89,7 @@
             <span class="sidebar-title">データ作成</span>
             <span id="sidebar-live-pill" class="pill pill-compact">--'--.--</span>
           </div>
-          <button id="btn-close-sidebar" class="btn btn-primary btn-xs mobile-close-btn" type="button">結果を見る</button>
+          <button id="btn-close-sidebar" class="btn btn-primary btn-xs mobile-close-btn" type="button">閉じる</button>
         </div>
 
         <div id="sidebar-mode-tabs" class="chrome-tabstrip sidebar-tabstrip" role="tablist" aria-label="データ作成手段">
@@ -353,7 +353,6 @@
           <section class="control-group">
             <div class="group-header">
               <h2>実測データセット</h2>
-              <span id="meas-status-pill" class="pill pill-compact">未保存</span>
             </div>
             <select id="meas-select" class="input-select"></select>
             <div class="meas-toolbar-links">
@@ -541,7 +540,7 @@
               <div id="kpi-laps" class="kpi-laps"></div>
             </div>
             <div class="kpi-card">
-              <div class="kpi-label">バッテリー消費 / 残量</div>
+              <div id="kpi-batt-label" class="kpi-label">バッテリー消費 / 残量</div>
               <div id="kpi-batt" class="kpi-value-sm">-- Ah</div>
               <div id="kpi-batt-sub" class="kpi-sub">---</div>
             </div>
@@ -759,7 +758,7 @@
                 <span id="storage-usage" class="hint-inline"></span>
               </div>
               <div class="toolbar-group">
-                <button id="btn-export-summary-csv" class="btn btn-primary btn-xs" type="button">比較CSV出力</button>
+                <button id="btn-export-summary-csv" class="btn btn-primary btn-xs" type="button">一覧CSV出力</button>
                 <button id="btn-clear-saved" class="btn btn-danger btn-xs" type="button">全削除</button>
               </div>
             </div>

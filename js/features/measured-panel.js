@@ -308,7 +308,7 @@ export function createMeasuredPanel({
       isDirty = false;
       editLap = 0;
       syncFormFromDraft();
-      setFeedback('サンプル実測データを登録しました。グラフや比較機能をお試しいただけます。');
+      setFeedback('サンプル実測データを登録しました。「走行プロファイル」や「グラフ比較」でお試しいただけます。');
       onRunsChanged?.(runs, run.id);
       onDraftChanged?.(structuredClone(draft));
     });

@@ -339,6 +339,9 @@ function renderProfileKpiSummary(run) {
     })
     .join('');
 
+  const battLabelEl = document.getElementById('kpi-batt-label');
+  if (battLabelEl) battLabelEl.textContent = isMeas ? '消費Ah合計' : 'バッテリー消費 / 残量';
+
   const battEl = document.getElementById('kpi-batt');
   const battSubEl = document.getElementById('kpi-batt-sub');
   if (run.totalUsedAh !== null && run.totalUsedAh !== undefined) {
