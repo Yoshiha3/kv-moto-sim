@@ -3,12 +3,36 @@
 // separating hardware efficiency from driver throttle/pacing efficiency.
 
 import { COURSE_LENGTH_M, COURSE_POINTS, CHECKPOINTS } from './course-data.js';
+import { formatTime } from './format.js';
 
 const G = 9.80665;
 const REF_TEMP_C = 20;
 const REF_AIR_DENSITY = 1.20; // kg/m^3 at 20°C (matches Kindai Kosen CFD condition)
 const INCH_TO_M = 0.0254;
 const DD_BASE_SPEED_MS = 13.5; // ~48.6 km/h nominal no-load wheel speed for DD
+const EQUIV_MASS_FACTOR = 1.03;
+const MAX_TRACTION_MU = 0.22;
+const CELL_CUTOFF_VOLT = 0.96;
+const MIN_DUTY_DD = 0.40;
+const MIN_DUTY_GEAR = 0.35;
+const SIM_DT_SEC = 0.5;
+const MAX_LAP_SEC = 2400;
+const SAMPLE_INTERVAL_M = 50;
+
+// Panasonic eneloop BK-3MC series (BK-3MCD / BK-3MCC) single-cell 0A OCV vs SOC (0..1)
+// Reconstructed from Panasonic official discharge curves (400mA..6000mA) with rDC ~ 27mOhm.
+const CELL_OCV_TABLE = Object.freeze([
+  [0.00, 1.00],
+  [0.05, 1.12],
+  [0.13, 1.195],
+  [0.23, 1.235],
+  [0.40, 1.260],
+  [0.60, 1.275],
+  [0.80, 1.285],
+  [0.90, 1.305],
+  [0.95, 1.345],
+  [1.00, 1.430],
+]);
 
 export const DRIVE_TYPES = {
   dd: { id: 'dd', label: 'インホイールDD' },
@@ -82,25 +106,11 @@ function sampleCourse(d) {
   return { d: clamped, elev, grade, x, y };
 }
 
-// Panasonic eneloop BK-3MC series (BK-3MCD / BK-3MCC) single-cell 0A OCV vs SOC (0..1)
-// Reconstructed from Panasonic official discharge curves (400mA..6000mA) with rDC ~ 27mOhm.
 function cellVoc(soc) {
   const s = Math.max(0, Math.min(1, soc));
-  const table = [
-    [0.00, 1.00],
-    [0.05, 1.12],
-    [0.13, 1.195],
-    [0.23, 1.235],
-    [0.40, 1.260],
-    [0.60, 1.275],
-    [0.80, 1.285],
-    [0.90, 1.305],
-    [0.95, 1.345],
-    [1.00, 1.430],
-  ];
-  for (let i = 0; i < table.length - 1; i++) {
-    const [s0, v0] = table[i];
-    const [s1, v1] = table[i + 1];
+  for (let i = 0; i < CELL_OCV_TABLE.length - 1; i++) {
+    const [s0, v0] = CELL_OCV_TABLE[i];
+    const [s1, v1] = CELL_OCV_TABLE[i + 1];
     if (s <= s1) {
       const t = (s - s0) / (s1 - s0);
       return v0 + (v1 - v0) * t;
@@ -216,13 +226,19 @@ function simulateLapWithCruise(params, startUsedAh, vTarget, recordTelemetry = f
   const drivetrainRef = resolveDrivetrain(params);
   const packCapAh = (params.cellCapacityMah / 1000) * topo.parallel;
   const totalMass = Math.max(20, params.vehicleMassKg + params.riderMassKg);
-  const effMass = totalMass * 1.03;
-  const cutoffV = 0.96 * topo.series;
+  const effMass = totalMass * EQUIV_MASS_FACTOR;
+  const maxTraction = MAX_TRACTION_MU * totalMass * G;
+  const cutoffV = CELL_CUTOFF_VOLT * topo.series;
   const effTotal = Math.max(0.2, drivetrainRef.mechEff * params.driverEff);
-  const minDuty = drivetrainRef.isGear ? 0.35 : 0.40;
+  const minDuty = drivetrainRef.isGear ? MIN_DUTY_GEAR : MIN_DUTY_DD;
 
-  const dt = 0.5;
-  const maxTime = 2400;
+  // Precompute gear no-load speed parameters outside the integration loop
+  const gearRefRpm = Math.max(100, Number(params.motorNoLoadRpm) || 3790);
+  const gearRefVolt = Math.max(5, Number(params.motorRefVolt) || 52);
+  const wheelCircumM = Math.PI * drivetrainRef.tireDiameterM;
+
+  const dt = SIM_DT_SEC;
+  const maxTime = MAX_LAP_SEC;
 
   let d = 0;
   let v = 0.0;
@@ -236,7 +252,7 @@ function simulateLapWithCruise(params, startUsedAh, vTarget, recordTelemetry = f
   const telemetry = recordTelemetry ? [] : null;
   let nextSampleD = 0;
 
-  // Checkpoint tracking (7 cyan driver reporting points)
+  // Checkpoint tracking (8 cyan driver reporting points)
   const cpRecords = recordTelemetry
     ? CHECKPOINTS.map(cp => ({
         post: cp.post,
@@ -263,7 +279,9 @@ function simulateLapWithCruise(params, startUsedAh, vTarget, recordTelemetry = f
     const rBatt = (topo.series / topo.parallel) * cellResistance(env.effCellInternalOhm, soc);
 
     // No-load wheel speed at current battery voltage determines PWM duty and gear speed ceiling
-    const vBase = drivetrainRef.isGear ? resolveDrivetrain(params, voc).noLoadSpeedMs : DD_BASE_SPEED_MS;
+    const vBase = drivetrainRef.isGear
+      ? Math.max(1.0, (((gearRefRpm * (voc / gearRefVolt)) / drivetrainRef.gearRatio) / 60) * wheelCircumM)
+      : DD_BASE_SPEED_MS;
     const duty = Math.max(minDuty, Math.min(1.0, v / vBase));
     const rDrive = params.wireOhm + params.motorOhm / (duty * duty);
     const rTot = rBatt + rDrive;
@@ -289,7 +307,6 @@ function simulateLapWithCruise(params, startUsedAh, vTarget, recordTelemetry = f
     if (!depleted && !shouldCoast) {
       const desiredAccel = Math.min(0.65, Math.max(0, (vRef - v) * 0.45));
       const fReq = Math.max(0, fResist + effMass * desiredAccel);
-      const maxTraction = 0.22 * totalMass * G;
       const fClamped = Math.min(fReq, maxTraction);
       const pWheelReq = fClamped * Math.max(1.5, v);
 
@@ -311,7 +328,7 @@ function simulateLapWithCruise(params, startUsedAh, vTarget, recordTelemetry = f
     const pBatt = vTerm * iPack;
     const pNetElec = Math.max(0, pBatt - iPack * iPack * rDrive);
     const pWheel = pNetElec * effTotal;
-    const fDrive = iPack > 0 ? Math.min(0.22 * totalMass * G, pWheel / Math.max(1.5, v)) : 0;
+    const fDrive = iPack > 0 ? Math.min(maxTraction, pWheel / Math.max(1.5, v)) : 0;
 
     const fNet = fDrive - fResist;
     const a = fNet / effMass;
@@ -391,7 +408,7 @@ function simulateLapWithCruise(params, startUsedAh, vTarget, recordTelemetry = f
         usedAh: +usedAh.toFixed(4),
         socPct: +(Math.max(0, 1 - usedAh / packCapAh) * 100).toFixed(1),
       });
-      nextSampleD += 50;
+      nextSampleD += SAMPLE_INTERVAL_M;
     }
   }
 
@@ -413,6 +430,23 @@ function simulateLapWithCruise(params, startUsedAh, vTarget, recordTelemetry = f
   };
 }
 
+function searchCruiseSpeed(params, startUsedAh, targetAh, vMin, vMax, iterations) {
+  let lo = vMin;
+  let hi = vMax;
+  let bestV = vMin;
+  for (let iter = 0; iter < iterations; iter++) {
+    const mid = 0.5 * (lo + hi);
+    const r = simulateLapWithCruise(params, startUsedAh, mid, false);
+    if (!r.finished || r.lapAh > targetAh) {
+      hi = mid;
+    } else {
+      bestV = mid;
+      lo = mid;
+    }
+  }
+  return { lo, hi, bestV };
+}
+
 function solveLapForTargetAh(params, startUsedAh, targetAh, recordTelemetry = true) {
   const topo = getBatteryTopology(params.batteryConfig);
   const packCapAh = (params.cellCapacityMah / 1000) * topo.parallel;
@@ -432,14 +466,7 @@ function solveLapForTargetAh(params, startUsedAh, targetAh, recordTelemetry = tr
 
   if (targetAh > remAh + 0.015) {
     const virtualParams = { ...params, cellCapacityMah: params.cellCapacityMah * 3 };
-    let lo = vMin;
-    let hi = vMax;
-    for (let iter = 0; iter < 14; iter++) {
-      const mid = 0.5 * (lo + hi);
-      const r = simulateLapWithCruise(virtualParams, startUsedAh, mid, false);
-      if (!r.finished || r.lapAh > targetAh) hi = mid;
-      else lo = mid;
-    }
+    const { lo, hi } = searchCruiseSpeed(virtualParams, startUsedAh, targetAh, vMin, vMax, 14);
     return simulateLapWithCruise(params, startUsedAh, 0.5 * (lo + hi), recordTelemetry);
   }
 
@@ -448,20 +475,7 @@ function solveLapForTargetAh(params, startUsedAh, targetAh, recordTelemetry = tr
     return simulateLapWithCruise(params, startUsedAh, vMin, recordTelemetry);
   }
 
-  let lo = vMin;
-  let hi = vMax;
-  let bestV = vMin;
-  for (let iter = 0; iter < 15; iter++) {
-    const mid = 0.5 * (lo + hi);
-    const r = simulateLapWithCruise(params, startUsedAh, mid, false);
-    if (!r.finished || r.lapAh > desiredAh) {
-      hi = mid;
-    } else {
-      bestV = mid;
-      lo = mid;
-    }
-  }
-
+  const { bestV } = searchCruiseSpeed(params, startUsedAh, desiredAh, vMin, vMax, 15);
   return simulateLapWithCruise(params, startUsedAh, bestV, recordTelemetry);
 }
 
@@ -518,63 +532,4 @@ export function simulateRace(inputParams, options = {}) {
     avgSpeedKmh: totalElapsedSec > 0 ? +((totalDistM / totalElapsedSec) * 3.6).toFixed(2) : 0,
     attacks,
   };
-}
-
-export function runWeightSweep(baseParams, deltas = [-10, -8, -6, -4, -2, 0, 2, 4, 6, 8, 10, 12, 15]) {
-  const results = [];
-  for (const delta of deltas) {
-    const newVehMass = Math.max(6, baseParams.vehicleMassKg + delta);
-    const p = { ...baseParams, vehicleMassKg: newVehMass };
-    const sim = simulateRace(p, { recordTelemetry: false });
-    results.push({
-      deltaKg: delta,
-      vehicleMassKg: +newVehMass.toFixed(1),
-      totalMassKg: sim.totalMassKg,
-      allFinished: sim.allFinished,
-      totalSec: sim.totalSec,
-      totalStr: sim.totalStr,
-      lapTimes: sim.attacks.map(a => (a.finished ? a.timeSec : null)),
-      finalSocPct: sim.finalSocPct,
-      lastDistM: sim.attacks[2].distM,
-    });
-  }
-
-  const base = results.find(r => r.deltaKg === 0);
-  const minus = results.find(r => r.deltaKg === -2 && r.allFinished);
-  const plus = results.find(r => r.deltaKg === 2 && r.allFinished);
-  let secPerKg = null;
-  if (minus && plus) {
-    secPerKg = +((plus.totalSec - minus.totalSec) / 4).toFixed(2);
-  } else if (base && base.allFinished && minus) {
-    secPerKg = +((base.totalSec - minus.totalSec) / 2).toFixed(2);
-  } else if (base && base.allFinished && plus) {
-    secPerKg = +((plus.totalSec - base.totalSec) / 2).toFixed(2);
-  }
-
-  return { points: results, secPerKg };
-}
-
-export function formatTime(sec) {
-  if (sec === null || sec === undefined || Number.isNaN(sec)) return '---';
-  const sign = sec < 0 ? '-' : '';
-  const abs = Math.abs(sec);
-  const mins = Math.floor(abs / 60);
-  const rem = abs - mins * 60;
-  const whole = Math.floor(rem);
-  const ms = Math.round((rem - whole) * 1000);
-  const secStr = String(whole).padStart(2, '0');
-  const msStr = String(ms === 1000 ? 999 : ms).padStart(3, '0');
-  return `${sign}${mins}'${secStr}.${msStr}`;
-}
-
-export function formatDelta(diffSec) {
-  if (diffSec === null || diffSec === undefined || Number.isNaN(diffSec)) return '---';
-  const sign = diffSec >= 0 ? '+' : '-';
-  const abs = Math.abs(diffSec);
-  if (abs >= 60) {
-    const m = Math.floor(abs / 60);
-    const s = (abs - m * 60).toFixed(1).padStart(4, '0');
-    return `${sign}${m}分${s}秒`;
-  }
-  return `${sign}${abs.toFixed(2)}秒`;
 }
