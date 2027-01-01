@@ -12,13 +12,6 @@
       <h1>KV-Moto 鈴鹿走行シミュレーター</h1>
       <span class="subtitle">鈴鹿フルコース 5,807m / eneloop BK-3MCD×40本 / DD・ギア駆動対応 / 回生なし</span>
     </div>
-    <div class="topbar-actions">
-      <button id="btn-open-controls" class="btn btn-primary mobile-only-btn" type="button" aria-controls="controls-panel" aria-expanded="false">条件設定</button>
-      <button id="btn-export-current-csv" class="btn btn-secondary" type="button">現在テレメトリCSV</button>
-      <button id="btn-jump-saved" class="btn btn-secondary" type="button">
-        保存一覧 <span id="saved-count-badge" class="badge">0</span>
-      </button>
-    </div>
   </header>
 
   <div id="drawer-backdrop" class="drawer-backdrop" hidden></div>
@@ -33,6 +26,7 @@
         </div>
         <button id="btn-close-controls" class="btn btn-primary btn-xs" type="button">結果を見る</button>
       </div>
+      <div class="controls-body">
       <section class="control-group">
         <div class="group-header">
           <h2>車両・試合プリセット</h2>
@@ -271,6 +265,7 @@
         </div>
         <p id="save-feedback" class="hint-text"></p>
       </section>
+      </div>
     </aside>
 
     <!-- Right Panel: Results & Visualizations -->
@@ -303,7 +298,9 @@
         <button class="tab-btn active" data-tab="profile" type="button" role="tab">走行プロファイル</button>
         <button class="tab-btn" data-tab="compare" type="button" role="tab">グラフ比較</button>
         <button class="tab-btn" data-tab="weight" type="button" role="tab">重量感度分析</button>
-        <button class="tab-btn" data-tab="saved" type="button" role="tab">保存結果の比較・出力</button>
+        <button class="tab-btn" data-tab="saved" type="button" role="tab">
+          保存結果の比較・出力 <span id="saved-count-badge" class="badge">0</span>
+        </button>
       </div>
 
       <!-- Tab 1: Course & Telemetry -->
@@ -324,6 +321,7 @@
                 <button type="button" class="chip active" data-metric="speedKmh">速度 [km/h]</button>
                 <button type="button" class="chip" data-metric="currentA">電流 [A]</button>
               </div>
+              <button id="btn-export-current-csv" class="btn btn-secondary btn-xs" type="button">テレメトリCSV出力</button>
             </div>
           </div>
 

@@ -151,12 +151,11 @@ function setControlsDrawerOpen(open) {
 
   panel.classList.toggle('is-open', shouldOpen);
   backdrop.hidden = !shouldOpen;
+  document.documentElement.classList.toggle('drawer-open', shouldOpen);
   document.body.classList.toggle('drawer-open', shouldOpen);
 
-  for (const id of ['btn-open-controls', 'mobile-fab-controls']) {
-    const trigger = document.getElementById(id);
-    if (trigger) trigger.setAttribute('aria-expanded', String(shouldOpen));
-  }
+  const fabTrigger = document.getElementById('mobile-fab-controls');
+  if (fabTrigger) fabTrigger.setAttribute('aria-expanded', String(shouldOpen));
 }
 
 function renderActiveTab() {
@@ -211,16 +210,11 @@ function bootstrap() {
       btn.scrollIntoView({ behavior: 'smooth', inline: 'nearest', block: 'nearest' });
     });
   });
-  document.getElementById('btn-jump-saved').addEventListener('click', () => {
-    setControlsDrawerOpen(false);
-    switchTab('saved');
-  });
-  document.getElementById('btn-export-current-csv').addEventListener('click', () => {
+  document.getElementById('btn-export-current-csv')?.addEventListener('click', () => {
     if (!state.simResult) return;
     downloadTelemetryCsv(state.simResult.attacks, `${state.activePresetId}_${state.simResult.totalMassKg}kg`);
   });
 
-  document.getElementById('btn-open-controls')?.addEventListener('click', () => setControlsDrawerOpen(true));
   document.getElementById('mobile-fab-controls')?.addEventListener('click', () => setControlsDrawerOpen(true));
   document.getElementById('btn-close-controls')?.addEventListener('click', () => setControlsDrawerOpen(false));
   document.getElementById('drawer-backdrop')?.addEventListener('click', () => setControlsDrawerOpen(false));
