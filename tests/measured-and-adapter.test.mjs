@@ -18,6 +18,13 @@ import {
   MEASURED_STORAGE_KEY,
 } from '../js/measured-data.js';
 import { adaptSimRun, adaptMeasuredRun } from '../js/run-adapter.js';
+import {
+  LIVE_SIM_KEY,
+  LIVE_MEASURED_KEY,
+  normalizeSourceKey,
+  getSourceKindMeta,
+  buildDataSourceOptionsHtml,
+} from '../js/source-picker.js';
 import { drawTrackMap, drawTelemetryChart } from '../js/visualizer.js';
 import { COMPARE_METRICS, drawCompareMetricChart } from '../js/features/compare.js';
 import { createMockCanvas, withMockWindowStorage } from './test-helpers.mjs';
@@ -270,5 +277,47 @@ describe('run-adapter & visualizer: measured + sim unification and canvas smoke 
       if (prevWindow === undefined) delete globalThis.window;
       else globalThis.window = prevWindow;
     }
+  });
+});
+
+describe('source-picker: unified data source options without presets', () => {
+  it('normalizes legacy source keys and returns distinct metadata for live/measured/saved sources', () => {
+    assert.equal(normalizeSourceKey('current'), LIVE_SIM_KEY);
+    assert.equal(normalizeSourceKey('measured_draft'), LIVE_MEASURED_KEY);
+    assert.equal(normalizeSourceKey('measured:m1'), 'measured:m1');
+    assert.equal(normalizeSourceKey('saved:r1'), 'saved:r1');
+
+    assert.equal(getSourceKindMeta(LIVE_SIM_KEY).live, true);
+    assert.equal(getSourceKindMeta(LIVE_MEASURED_KEY).kind, 'measured');
+    assert.equal(getSourceKindMeta('measured:m1').live, false);
+    assert.equal(getSourceKindMeta('saved:r1').kind, 'sim');
+  });
+
+  it('builds consistent optgroups containing only live + saved data (no presets) and supports sim-only filtering', () => {
+    const htmlAll = buildDataSourceOptionsHtml({
+      selectedValue: 'measured:m1',
+      measuredRuns: [{ id: 'm1', name: '2026実測' }],
+      savedRuns: [{ id: 'r1', name: '軽量案', summary: { totalMassKg: 70 } }],
+      measuredDraftName: '入力中実測',
+      includeMeasured: true,
+      includeLiveMeasured: true,
+    });
+    assert.ok(htmlAll.includes('value="live:sim"'));
+    assert.ok(htmlAll.includes('value="live:measured"'));
+    assert.ok(htmlAll.includes('value="measured:m1" selected'));
+    assert.ok(htmlAll.includes('value="saved:r1"'));
+    assert.equal(htmlAll.includes('preset:'), false);
+
+    const htmlSimOnly = buildDataSourceOptionsHtml({
+      selectedValue: 'saved:r1',
+      measuredRuns: [{ id: 'm1', name: '2026実測' }],
+      savedRuns: [{ id: 'r1', name: '軽量案', summary: { totalMassKg: 70 } }],
+      includeMeasured: false,
+      includeLiveMeasured: false,
+    });
+    assert.ok(htmlSimOnly.includes('value="live:sim"'));
+    assert.ok(htmlSimOnly.includes('value="saved:r1" selected'));
+    assert.equal(htmlSimOnly.includes('measured:'), false);
+    assert.equal(htmlSimOnly.includes('live:measured'), false);
   });
 });
