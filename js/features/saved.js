@@ -94,6 +94,31 @@ export function clearRuns() {
   return [];
 }
 
+export function normalizeSavedRun(raw) {
+  if (!raw || typeof raw !== 'object' || !raw.params || !raw.summary || !Array.isArray(raw.attacks)) {
+    return null;
+  }
+  const id = typeof raw.id === 'string' && raw.id.trim()
+    ? raw.id.trim()
+    : `run_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+  return {
+    id,
+    name: typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim().slice(0, 50) : '保存結果',
+    savedAt: typeof raw.savedAt === 'string' ? raw.savedAt : new Date().toISOString(),
+    params: normalizePresetParams(raw.params, raw.params?.presetId),
+    summary: structuredClone(raw.summary),
+    attacks: structuredClone(raw.attacks),
+  };
+}
+
+export function replaceSavedRuns(list) {
+  const sanitized = Array.isArray(list)
+    ? list.map(normalizeSavedRun).filter(Boolean).slice(0, MAX_SAVED_RUNS)
+    : [];
+  const ok = writeSavedRuns(sanitized);
+  return { ok, runs: loadSavedRuns() };
+}
+
 export function getStorageStats() {
   if (!hasStorage()) return { count: 0, kb: 0 };
   try {

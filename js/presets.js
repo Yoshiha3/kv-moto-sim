@@ -282,3 +282,27 @@ export function deleteCustomPreset(id) {
   const ok = writeCustomPresets(next);
   return { ok, custom: next };
 }
+
+export function replaceCustomPresets(list) {
+  const sanitized = Array.isArray(list)
+    ? list
+        .filter(p => p && typeof p === 'object' && typeof p.name === 'string' && p.name.trim())
+        .slice(0, MAX_CUSTOM_PRESETS)
+        .map(p => {
+          const id = typeof p.id === 'string' && p.id.trim()
+            ? p.id.trim()
+            : `custom_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+          return {
+            id,
+            name: p.name.trim().slice(0, 40),
+            isDefault: false,
+            note: typeof p.note === 'string' ? p.note.trim().slice(0, 80) : '',
+            createdAt: typeof p.createdAt === 'string' ? p.createdAt : new Date().toISOString(),
+            updatedAt: typeof p.updatedAt === 'string' ? p.updatedAt : undefined,
+            params: normalizePresetParams(p.params, id),
+          };
+        })
+    : [];
+  const ok = writeCustomPresets(sanitized);
+  return { ok, custom: loadCustomPresets() };
+}
