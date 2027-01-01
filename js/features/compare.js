@@ -4,8 +4,14 @@
 
 import { COURSE_LENGTH_M, SECTORS } from '../course-data.js';
 import { simulateRace } from '../physics.js';
-import { listPresets, getPresetById, normalizePresetParams } from '../presets.js';
+import { normalizePresetParams } from '../presets.js';
 import { adaptSimRun, adaptMeasuredRun } from '../run-adapter.js';
+import {
+  LIVE_SIM_KEY,
+  LIVE_MEASURED_KEY,
+  normalizeSourceKey,
+  buildDataSourceOptionsHtml,
+} from '../source-picker.js';
 import {
   prepareCanvas,
   getChartTheme,
@@ -351,17 +357,17 @@ export function drawCompareMetricChart(canvas, seriesList, metricDef, hoverDistM
 }
 
 export function createCompareTab({
-  getParams,
   getVisualSimRun,
   getSimResult,
+  getMeasuredDraft = () => null,
   getSavedRuns,
   getMeasuredRuns = () => [],
   getActiveLap,
 }) {
   const simCache = createValueSimCache(16);
   let series = [
-    { uid: 'cmp_1', source: 'current', lap: 0, visible: true },
-    { uid: 'cmp_2', source: 'current', lap: 2, visible: true },
+    { uid: 'cmp_1', source: LIVE_SIM_KEY, lap: 0, visible: true },
+    { uid: 'cmp_2', source: LIVE_SIM_KEY, lap: 2, visible: true },
   ];
   let nextUid = 3;
   let metrics = COMPARE_METRICS.map(m => m.key);
@@ -370,16 +376,29 @@ export function createCompareTab({
   let renderedMetricSignature = '';
   let cachedResolved = [];
 
-  function resolveSource(sourceKey) {
-    if (sourceKey === 'current') {
+  function resolveSource(rawKey) {
+    const sourceKey = normalizeSourceKey(rawKey);
+    if (sourceKey === LIVE_SIM_KEY) {
       const visualRun = getVisualSimRun
         ? getVisualSimRun()
-        : adaptSimRun(getSimResult?.(), { id: 'current', name: '現在の設定' });
+        : adaptSimRun(getSimResult?.(), { id: LIVE_SIM_KEY, name: '作成中（シミュ）' });
       return {
-        sourceKey: 'current',
+        sourceKey: LIVE_SIM_KEY,
         kind: 'sim',
-        label: '現在の設定',
-        shortLabel: '現在',
+        label: '作成中（シミュレート）',
+        shortLabel: '作成中シミュ',
+        visualRun,
+      };
+    }
+    if (sourceKey === LIVE_MEASURED_KEY) {
+      const draft = getMeasuredDraft();
+      if (!draft) return null;
+      const visualRun = adaptMeasuredRun(draft);
+      return {
+        sourceKey: LIVE_MEASURED_KEY,
+        kind: 'measured',
+        label: `作成中（実測: ${draft.name || '未命名'}）`,
+        shortLabel: shortenLabel(draft.name || '作成中実測', 16),
         visualRun,
       };
     }
@@ -394,18 +413,6 @@ export function createCompareTab({
         label: raw.name,
         shortLabel: shortenLabel(raw.name, 16),
         visualRun,
-      };
-    }
-    if (sourceKey.startsWith('preset:')) {
-      const id = sourceKey.slice('preset:'.length);
-      const preset = getPresetById(id);
-      if (!preset) return null;
-      return {
-        sourceKey,
-        kind: 'sim',
-        label: preset.name,
-        shortLabel: shortenLabel(preset.name.replace('近大高専', ''), 18),
-        visualRun: simCache.get(preset.params),
       };
     }
     if (sourceKey.startsWith('saved:')) {
@@ -427,8 +434,9 @@ export function createCompareTab({
   function buildResolvedSeries() {
     const palette = getChartTheme().compareColors;
     for (const s of series) {
-      if (s.source !== 'current' && !resolveSource(s.source)) {
-        s.source = 'current';
+      s.source = normalizeSourceKey(s.source);
+      if (s.source !== LIVE_SIM_KEY && !resolveSource(s.source)) {
+        s.source = LIVE_SIM_KEY;
       }
     }
     return series
@@ -456,37 +464,15 @@ export function createCompareTab({
   }
 
   function buildSourceOptionsHtml(selectedValue) {
-    const { defaults, custom } = listPresets();
-    const savedRuns = getSavedRuns();
-    const measuredRuns = getMeasuredRuns();
-    const makeOpt = (value, text) =>
-      `<option value="${escapeHtml(value)}"${value === selectedValue ? ' selected' : ''}>${escapeHtml(text)}</option>`;
-
-    const groups = [];
-    if (measuredRuns.length) {
-      groups.push(
-        `<optgroup label="実測データ">${measuredRuns
-          .map(r => makeOpt(`measured:${r.id}`, `[実測] ${r.name}`))
-          .join('')}</optgroup>`
-      );
-    }
-    groups.push(
-      `<optgroup label="リアルタイム（シミュ）">${makeOpt('current', '現在の設定（左パネル連動）')}</optgroup>`,
-      `<optgroup label="デフォルトプリセット">${defaults.map(p => makeOpt(`preset:${p.id}`, p.name)).join('')}</optgroup>`
-    );
-    if (custom.length) {
-      groups.push(
-        `<optgroup label="カスタムプリセット">${custom.map(p => makeOpt(`preset:${p.id}`, p.name)).join('')}</optgroup>`
-      );
-    }
-    if (savedRuns.length) {
-      groups.push(
-        `<optgroup label="保存済みシミュ結果">${savedRuns
-          .map(r => makeOpt(`saved:${r.id}`, `${r.name} (${r.summary.totalMassKg}kg)`))
-          .join('')}</optgroup>`
-      );
-    }
-    return groups.join('');
+    const draft = getMeasuredDraft();
+    return buildDataSourceOptionsHtml({
+      selectedValue,
+      measuredRuns: getMeasuredRuns(),
+      savedRuns: getSavedRuns(),
+      measuredDraftName: draft?.name || '実測データ',
+      includeMeasured: true,
+      includeLiveMeasured: true,
+    });
   }
 
   function renderSeriesControls() {
@@ -506,7 +492,7 @@ export function createCompareTab({
           (lb, li) => `<option value="${li}"${li === s.lap ? ' selected' : ''}>${lb}</option>`
         ).join('');
         return `
-          <div class="compare-series-row${s.visible ? '' : ' is-hidden'}" data-uid="${s.uid}">
+          <div class="source-row compare-series-row${s.visible ? '' : ' is-hidden'}" data-uid="${s.uid}">
             <input type="checkbox" class="series-vis-check" data-cmp-act="toggle" data-uid="${s.uid}" ${s.visible ? 'checked' : ''} title="表示ON/OFF" />
             <span class="series-swatch" style="background:${color};"></span>
             <select class="input-select input-select-sm" data-cmp-act="source" data-uid="${s.uid}">
@@ -777,15 +763,16 @@ export function createCompareTab({
   }
 
   function addSourceSeries(sourceKey, lapIdx = null) {
+    const normalized = normalizeSourceKey(sourceKey);
     const lap = lapIdx !== null ? lapIdx : getActiveLap();
-    const existing = series.find(s => s.source === sourceKey && s.lap === lap);
+    const existing = series.find(s => s.source === normalized && s.lap === lap);
     if (existing) {
       existing.visible = true;
       return;
     }
     const entry = {
       uid: `cmp_${nextUid++}`,
-      source: sourceKey,
+      source: normalized,
       lap: Math.max(0, Math.min(2, Number(lap) || 0)),
       visible: true,
     };
@@ -798,9 +785,10 @@ export function createCompareTab({
 
   function compareMeasuredWithCurrent(measuredId, lapIdx = 0) {
     const lap = Math.max(0, Math.min(2, Number(lapIdx) || 0));
+    const measKey = measuredId ? `measured:${measuredId}` : LIVE_MEASURED_KEY;
     series = [
-      { uid: `cmp_${nextUid++}`, source: `measured:${measuredId}`, lap, visible: true },
-      { uid: `cmp_${nextUid++}`, source: 'current', lap, visible: true },
+      { uid: `cmp_${nextUid++}`, source: measKey, lap, visible: true },
+      { uid: `cmp_${nextUid++}`, source: LIVE_SIM_KEY, lap, visible: true },
     ];
     metrics = ['speedKmh', 'lapAh', 'segAhRate', 'deltaTimeSec'];
     render();
@@ -817,38 +805,34 @@ export function createCompareTab({
             lap: it.lap,
             visible: true,
           }));
+        const lap = getActiveLap();
 
         if (mode === 'laps') {
           series = makeSeries([
-            { source: 'current', lap: 0 },
-            { source: 'current', lap: 1 },
-            { source: 'current', lap: 2 },
-          ]);
-        } else if (mode === 'ev_years') {
-          series = makeSeries([
-            { source: 'preset:ev_2026', lap: 0 },
-            { source: 'preset:ev_2025', lap: 0 },
-          ]);
-        } else if (mode === 'teams_2026') {
-          series = makeSeries([
-            { source: 'preset:ev_2026', lap: 0 },
-            { source: 'preset:mono_2026', lap: 0 },
+            { source: LIVE_SIM_KEY, lap: 0 },
+            { source: LIVE_SIM_KEY, lap: 1 },
+            { source: LIVE_SIM_KEY, lap: 2 },
           ]);
         } else if (mode === 'measured_vs_current') {
           const meas = getMeasuredRuns();
-          const lap = getActiveLap();
-          if (meas.length > 0) {
-            series = makeSeries([
-              { source: `measured:${meas[0].id}`, lap },
-              { source: 'current', lap },
-            ]);
-            metrics = ['speedKmh', 'lapAh', 'segAhRate', 'deltaTimeSec'];
-          } else {
-            series = makeSeries([
-              { source: 'current', lap },
-              { source: 'preset:ev_2025', lap },
-            ]);
+          series = makeSeries([
+            { source: meas.length ? `measured:${meas[0].id}` : LIVE_MEASURED_KEY, lap },
+            { source: LIVE_SIM_KEY, lap },
+          ]);
+          metrics = ['speedKmh', 'lapAh', 'segAhRate', 'deltaTimeSec'];
+        } else if (mode === 'saved_mix') {
+          const picked = [];
+          for (const m of getMeasuredRuns().slice(0, 2)) {
+            picked.push({ source: `measured:${m.id}`, lap });
           }
+          for (const r of getSavedRuns().slice(0, MAX_COMPARE_SERIES - picked.length)) {
+            picked.push({ source: `saved:${r.id}`, lap });
+          }
+          if (picked.length < 2) {
+            picked.push({ source: LIVE_SIM_KEY, lap: 0 });
+            if (picked.length < 2) picked.push({ source: LIVE_SIM_KEY, lap: 2 });
+          }
+          series = makeSeries(picked.slice(0, MAX_COMPARE_SERIES));
         }
         render();
       });
@@ -858,15 +842,16 @@ export function createCompareTab({
       if (series.length >= MAX_COMPARE_SERIES) return;
       const used = new Set(series.map(s => `${s.source}:${s.lap}`));
       const measuredRuns = getMeasuredRuns();
+      const savedRuns = getSavedRuns();
       const candidates = [
-        ...(measuredRuns.length ? [{ source: `measured:${measuredRuns[0].id}`, lap: 0 }] : []),
-        { source: 'current', lap: 1 },
-        { source: 'current', lap: 2 },
-        { source: 'current', lap: 0 },
-        { source: 'preset:ev_2025', lap: 0 },
-        { source: 'preset:mono_2026', lap: 0 },
+        ...measuredRuns.map(m => ({ source: `measured:${m.id}`, lap: 0 })),
+        ...savedRuns.map(r => ({ source: `saved:${r.id}`, lap: 0 })),
+        { source: LIVE_MEASURED_KEY, lap: 0 },
+        { source: LIVE_SIM_KEY, lap: 1 },
+        { source: LIVE_SIM_KEY, lap: 2 },
+        { source: LIVE_SIM_KEY, lap: 0 },
       ];
-      const picked = candidates.find(c => !used.has(`${c.source}:${c.lap}`)) || { source: 'preset:ev_2026', lap: 0 };
+      const picked = candidates.find(c => !used.has(`${c.source}:${c.lap}`)) || { source: LIVE_SIM_KEY, lap: 0 };
       series.push({
         uid: `cmp_${nextUid++}`,
         source: picked.source,

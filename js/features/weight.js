@@ -173,28 +173,39 @@ export function drawWeightSweepChart(canvas, sweep, officialTotalSec = null) {
   );
 }
 
-export function createWeightTab({ getParams, getOfficialResult }) {
+export function createWeightTab({ getTargetParams, getParams, getOfficialResult }) {
+  let cachedKey = null;
   let cachedSweep = null;
 
   function invalidate() {
+    cachedKey = null;
     cachedSweep = null;
   }
 
   function render() {
-    if (!cachedSweep) {
-      cachedSweep = runWeightSweep(getParams());
+    const params = getTargetParams ? getTargetParams() : getParams?.();
+    if (!params) return;
+    const key = JSON.stringify(params);
+    if (!cachedSweep || cachedKey !== key) {
+      cachedSweep = runWeightSweep(params);
+      cachedKey = key;
     }
     const sweep = cachedSweep;
-    const off = getOfficialResult();
+    const off = getOfficialResult ? getOfficialResult(params) : null;
     drawWeightSweepChart(document.getElementById('canvas-sweep'), sweep, off?.totalSec ?? null);
 
-    document.getElementById('weight-sensitivity-note').textContent =
-      sweep.secPerKg !== null
-        ? `（1kg軽量化あたり 約 ${sweep.secPerKg.toFixed(1)} 秒短縮 / -5kgで 約 ${(sweep.secPerKg * 5).toFixed(0)} 秒短縮）`
-        : '（現在条件周辺に未完走点を含むため感度算出不可）';
+    const noteEl = document.getElementById('weight-sensitivity-note');
+    if (noteEl) {
+      noteEl.textContent =
+        sweep.secPerKg !== null
+          ? `1kg軽量化あたり 約 ${sweep.secPerKg.toFixed(1)} 秒短縮（-5kgで 約 ${(sweep.secPerKg * 5).toFixed(0)} 秒短縮）`
+          : '現在条件周辺に未完走点を含むため感度算出不可';
+    }
 
     const basePt = sweep.points.find(p => p.deltaKg === 0);
-    document.getElementById('tbody-sweep').innerHTML = sweep.points
+    const tbody = document.getElementById('tbody-sweep');
+    if (!tbody) return;
+    tbody.innerHTML = sweep.points
       .map(p => {
         const deltaLabel = p.deltaKg === 0 ? '現在 (0kg)' : `${p.deltaKg > 0 ? '+' : ''}${p.deltaKg} kg`;
         const diffHtml =

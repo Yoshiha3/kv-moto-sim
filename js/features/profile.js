@@ -311,6 +311,22 @@ export function createProfileView({
         if (!btn) return;
         activeLap = Number(btn.dataset.lap);
         lapSel.querySelectorAll('.chip').forEach(c => c.classList.toggle('active', c === btn));
+        const lapSelectEl = el('lapSelect');
+        if (lapSelectEl) lapSelectEl.value = String(activeLap);
+        onLapChange?.(activeLap);
+        render();
+      });
+    }
+
+    const lapSelectEl = el('lapSelect');
+    if (lapSelectEl) {
+      lapSelectEl.addEventListener('change', e => {
+        activeLap = Math.max(0, Math.min(2, Number(e.target.value) || 0));
+        if (lapSel) {
+          lapSel.querySelectorAll('.chip[data-lap]').forEach(c => {
+            c.classList.toggle('active', Number(c.dataset.lap) === activeLap);
+          });
+        }
         onLapChange?.(activeLap);
         render();
       });
@@ -384,18 +400,22 @@ export function createProfileView({
           c.classList.toggle('active', Number(c.dataset.lap) === activeLap);
         });
       }
+      const lapSelectEl = el('lapSelect');
+      if (lapSelectEl) lapSelectEl.value = String(activeLap);
       render();
     },
   };
 }
 
 // Backward-compatible simulator profile tab wrapper
-export function createProfileTab({ getVisualRun, getSimResult, getActivePresetId }) {
+export function createProfileTab({ getVisualRun, getSimResult, getActivePresetId, onLapChange }) {
   return createProfileView({
     getRun: () => (getVisualRun ? getVisualRun() : getSimResult?.()),
-    getExportName: run => `${getActivePresetId?.() || run.id}_${run.totalMassKg ?? 'run'}kg`,
+    getExportName: run => `${getActivePresetId?.() || run.id}_${run.totalMassKg ?? 'run'}`,
+    onLapChange,
     ids: {
       lapSelector: 'lap-selector',
+      lapSelect: 'profile-lap-select',
       metricSelector: 'metric-selector',
       mapCanvas: 'canvas-map',
       telemetryCanvas: 'canvas-telemetry',

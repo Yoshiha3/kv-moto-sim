@@ -2,12 +2,12 @@
 
 import { ROAD_CONDITIONS, simulateRace } from '../physics.js';
 import { getPresetById, normalizePresetParams } from '../presets.js';
+import { adaptMeasuredRun } from '../run-adapter.js';
 import { prepareCanvas, getChartTheme } from '../chart-core.js';
 import { formatTime, escapeHtml, shortenLabel } from '../format.js';
 import {
   downloadTelemetryCsv,
   downloadSavedSummaryCsv,
-  downloadJson,
 } from '../export.js';
 
 const STORAGE_KEY = 'kv_moto_sim_runs_v1';
@@ -212,59 +212,62 @@ export function createSavedTab({
   getParams,
   getSimResult,
   getActivePresetId,
+  getMeasuredRuns = () => [],
+  onViewSource,
   onLoadParams,
   onCompareRun,
+  onEditMeasured,
+  onCompareMeasured,
+  onDeleteMeasured,
   onRunsChanged,
 }) {
   let runs = loadSavedRuns();
 
   function updateBadge() {
-    document.getElementById('saved-count-badge').textContent = String(runs.length);
+    const badge = document.getElementById('saved-count-badge');
+    if (badge) {
+      const total = runs.length + getMeasuredRuns().length;
+      badge.textContent = String(total);
+    }
   }
 
-  function render() {
-    const stats = getStorageStats();
-    updateBadge();
-    document.getElementById('storage-usage').textContent = `（${stats.count}件保存中 / 約 ${stats.kb} KB）`;
+  function renderMeasuredTable() {
+    const tbody = document.getElementById('tbody-saved-measured');
+    if (!tbody) return;
+    const measList = getMeasuredRuns();
+    const countEl = document.getElementById('measured-storage-usage');
+    if (countEl) countEl.textContent = `（${measList.length}件保存中）`;
 
-    drawSavedComparisonChart(document.getElementById('canvas-compare'), runs);
-
-    const tbody = document.getElementById('tbody-saved');
-    if (!runs.length) {
+    if (!measList.length) {
       tbody.innerHTML =
-        '<tr><td colspan="6" class="table-empty-cell">保存された結果はありません。左パネル下部の「保存」ボタンで記録できます。</td></tr>';
+        '<tr><td colspan="5" class="table-empty-cell">保存された実測データはありません。左サイドバーの「実測入力」タブから登録できます。</td></tr>';
       return;
     }
 
-    tbody.innerHTML = runs
-      .map(r => {
-        const laps = r.attacks
-          .map(a => (a.finished ? formatTime(a.timeSec) : `${a.distM}m`))
+    tbody.innerHTML = measList
+      .map(m => {
+        const adapted = adaptMeasuredRun(m);
+        const laps = adapted.attacks
+          .map(a => (!a.finished ? `${a.distM ?? 0}m` : (a.timeSec !== null ? formatTime(a.timeSec) : '---')))
           .join(' / ');
-        const dateStr = new Date(r.savedAt).toLocaleString('ja-JP', {
+        const ahStr = adapted.totalUsedAh !== null ? `${adapted.totalUsedAh.toFixed(3)} Ah` : '---';
+        const dateStr = new Date(m.updatedAt || m.createdAt).toLocaleString('ja-JP', {
           month: '2-digit',
           day: '2-digit',
           hour: '2-digit',
           minute: '2-digit',
         });
-        const roadLabel = (ROAD_CONDITIONS[r.params?.roadCondition] || ROAD_CONDITIONS.dry).label;
-        const tempVal = r.params?.ambientTempC ?? 20;
-        const driveInfo = r.params?.driveType === 'gear'
-          ? ` / ${r.params.wheelTeeth ?? 180}:${r.params.motorTeeth ?? 21}T`
-          : '';
-        const envLine = `${tempVal}℃・${roadLabel}${driveInfo}`;
         return `
           <tr>
-            <td><strong>${escapeHtml(r.name)}</strong><div class="text-meta">${dateStr}</div></td>
-            <td>${r.summary.totalMassKg}kg / ${r.summary.batteryConfig}<div class="text-meta">${escapeHtml(envLine)}</div></td>
+            <td><strong>${escapeHtml(m.name)}</strong><div class="text-meta">${dateStr}${m.note ? ` · ${escapeHtml(m.note)}` : ''}</div></td>
             <td>${laps}</td>
-            <td class="${r.summary.allFinished ? '' : 'text-danger'}"><strong>${r.summary.totalStr}</strong></td>
-            <td>${r.summary.totalUsedAh.toFixed(2)}Ah / ${r.summary.finalSocPct.toFixed(1)}%</td>
+            <td><strong>${escapeHtml(adapted.totalStr)}</strong></td>
+            <td>${ahStr}</td>
             <td class="action-cell">
-              <button type="button" class="btn btn-secondary btn-xs" data-act="compare" data-id="${escapeHtml(r.id)}">比較</button>
-              <button type="button" class="btn btn-secondary btn-xs" data-act="load" data-id="${escapeHtml(r.id)}">復元</button>
-              <button type="button" class="btn btn-secondary btn-xs" data-act="csv" data-id="${escapeHtml(r.id)}">CSV</button>
-              <button type="button" class="btn btn-danger btn-xs" data-act="del" data-id="${escapeHtml(r.id)}">削除</button>
+              <button type="button" class="btn btn-secondary btn-xs" data-meas-act="view" data-id="${escapeHtml(m.id)}">見る</button>
+              <button type="button" class="btn btn-secondary btn-xs" data-meas-act="compare" data-id="${escapeHtml(m.id)}">比較</button>
+              <button type="button" class="btn btn-secondary btn-xs" data-meas-act="edit" data-id="${escapeHtml(m.id)}">編集</button>
+              <button type="button" class="btn btn-danger btn-xs" data-meas-act="del" data-id="${escapeHtml(m.id)}">削除</button>
             </td>
           </tr>
         `;
@@ -272,43 +275,115 @@ export function createSavedTab({
       .join('');
   }
 
+  function render() {
+    const stats = getStorageStats();
+    updateBadge();
+    const usageEl = document.getElementById('storage-usage');
+    if (usageEl) usageEl.textContent = `（${stats.count}件保存中 / 約 ${stats.kb} KB）`;
+
+    const canvas = document.getElementById('canvas-compare');
+    if (canvas) drawSavedComparisonChart(canvas, runs);
+
+    const tbody = document.getElementById('tbody-saved');
+    if (tbody) {
+      if (!runs.length) {
+        tbody.innerHTML =
+          '<tr><td colspan="6" class="table-empty-cell">保存されたシミュレーション結果はありません。左サイドバーの「シミュレート」タブ下部から保存できます。</td></tr>';
+      } else {
+        tbody.innerHTML = runs
+          .map(r => {
+            const laps = r.attacks
+              .map(a => (a.finished ? formatTime(a.timeSec) : `${a.distM}m`))
+              .join(' / ');
+            const dateStr = new Date(r.savedAt).toLocaleString('ja-JP', {
+              month: '2-digit',
+              day: '2-digit',
+              hour: '2-digit',
+              minute: '2-digit',
+            });
+            const roadLabel = (ROAD_CONDITIONS[r.params?.roadCondition] || ROAD_CONDITIONS.dry).label;
+            const tempVal = r.params?.ambientTempC ?? 20;
+            const driveInfo = r.params?.driveType === 'gear'
+              ? ` / ${r.params.wheelTeeth ?? 180}:${r.params.motorTeeth ?? 21}T`
+              : '';
+            const envLine = `${tempVal}℃・${roadLabel}${driveInfo}`;
+            return `
+              <tr>
+                <td><strong>${escapeHtml(r.name)}</strong><div class="text-meta">${dateStr}</div></td>
+                <td>${r.summary.totalMassKg}kg / ${r.summary.batteryConfig}<div class="text-meta">${escapeHtml(envLine)}</div></td>
+                <td>${laps}</td>
+                <td class="${r.summary.allFinished ? '' : 'text-danger'}"><strong>${r.summary.totalStr}</strong></td>
+                <td>${r.summary.totalUsedAh.toFixed(2)}Ah / ${r.summary.finalSocPct.toFixed(1)}%</td>
+                <td class="action-cell">
+                  <button type="button" class="btn btn-secondary btn-xs" data-act="view" data-id="${escapeHtml(r.id)}">見る</button>
+                  <button type="button" class="btn btn-secondary btn-xs" data-act="compare" data-id="${escapeHtml(r.id)}">比較</button>
+                  <button type="button" class="btn btn-secondary btn-xs" data-act="load" data-id="${escapeHtml(r.id)}">復元</button>
+                  <button type="button" class="btn btn-secondary btn-xs" data-act="csv" data-id="${escapeHtml(r.id)}">CSV</button>
+                  <button type="button" class="btn btn-danger btn-xs" data-act="del" data-id="${escapeHtml(r.id)}">削除</button>
+                </td>
+              </tr>
+            `;
+          })
+          .join('');
+      }
+    }
+
+    renderMeasuredTable();
+  }
+
+  function saveCurrentFromSidebar() {
+    const simResult = getSimResult();
+    if (!simResult) return null;
+    const params = getParams();
+    const input = document.getElementById('input-save-name');
+    const activePreset = getPresetById(getActivePresetId());
+    const roadLabel = (ROAD_CONDITIONS[params.roadCondition] || ROAD_CONDITIONS.dry).label;
+    const baseLabel = activePreset ? activePreset.name.split(' ')[0] : '条件';
+    const autoName = `${baseLabel} ${simResult.totalMassKg}kg ${params.ambientTempC}℃/${roadLabel}`;
+    const name = (input?.value || '').trim() || autoName;
+    const { ok, entry, runs: nextRuns } = saveRun(name, simResult);
+    runs = nextRuns;
+    const stats = getStorageStats();
+    updateBadge();
+    const fb = document.getElementById('save-feedback');
+    if (fb) {
+      fb.textContent = ok
+        ? `「${name}」を保存しました（計${stats.count}件）`
+        : '保存に失敗しました（ブラウザ容量上限を確認してください）';
+    }
+    if (input) input.value = '';
+    onRunsChanged?.();
+    return ok ? entry : null;
+  }
+
   function init() {
     updateBadge();
 
-    document.getElementById('btn-save-run').addEventListener('click', () => {
-      const simResult = getSimResult();
-      if (!simResult) return;
-      const params = getParams();
-      const input = document.getElementById('input-save-name');
-      const activePreset = getPresetById(getActivePresetId());
-      const roadLabel = (ROAD_CONDITIONS[params.roadCondition] || ROAD_CONDITIONS.dry).label;
-      const baseLabel = activePreset ? activePreset.name.split(' ')[0] : '条件';
-      const autoName = `${baseLabel} ${simResult.totalMassKg}kg ${params.ambientTempC}℃/${roadLabel}`;
-      const name = input.value.trim() || autoName;
-      const { ok, runs: nextRuns } = saveRun(name, simResult);
-      runs = nextRuns;
-      const stats = getStorageStats();
-      updateBadge();
-      document.getElementById('save-feedback').textContent = ok
-        ? `「${name}」をlocalStorageに保存しました（計${stats.count}件）`
-        : '保存に失敗しました（ブラウザ容量上限を確認してください）';
-      input.value = '';
-      onRunsChanged?.();
+    document.getElementById('btn-save-run')?.addEventListener('click', () => {
+      saveCurrentFromSidebar();
     });
 
-    document.getElementById('tbody-saved').addEventListener('click', e => {
+    document.getElementById('btn-save-run-and-view')?.addEventListener('click', () => {
+      const entry = saveCurrentFromSidebar();
+      if (entry) onViewSource?.(`saved:${entry.id}`);
+    });
+
+    document.getElementById('tbody-saved')?.addEventListener('click', e => {
       const btn = e.target.closest('button[data-act]');
       if (!btn) return;
       const act = btn.dataset.act;
       const target = runs.find(r => r.id === btn.dataset.id);
       if (!target) return;
 
-      if (act === 'compare') {
+      if (act === 'view') {
+        onViewSource?.(`saved:${target.id}`);
+      } else if (act === 'compare') {
         onCompareRun?.(target.id);
       } else if (act === 'load') {
         const restored = normalizePresetParams(target.params, target.params?.presetId);
         onLoadParams?.(restored, target.name);
-        document.getElementById('save-feedback').textContent = `「${target.name}」の条件を復元しました`;
+        const fb = document.getElementById('save-feedback');
+        if (fb) fb.textContent = `「${target.name}」の条件をサイドバーに復元しました`;
       } else if (act === 'csv') {
         const normalized = normalizePresetParams(target.params, target.params?.presetId);
         const rerun = simulateRace(normalized, { recordTelemetry: true });
@@ -320,17 +395,30 @@ export function createSavedTab({
       }
     });
 
-    document.getElementById('btn-export-summary-csv').addEventListener('click', () => {
+    document.getElementById('tbody-saved-measured')?.addEventListener('click', e => {
+      const btn = e.target.closest('button[data-meas-act]');
+      if (!btn) return;
+      const act = btn.dataset.measAct;
+      const id = btn.dataset.id;
+      if (!id) return;
+
+      if (act === 'view') {
+        onViewSource?.(`measured:${id}`);
+      } else if (act === 'compare') {
+        onCompareMeasured?.(id);
+      } else if (act === 'edit') {
+        onEditMeasured?.(id);
+      } else if (act === 'del') {
+        onDeleteMeasured?.(id);
+      }
+    });
+
+    document.getElementById('btn-export-summary-csv')?.addEventListener('click', () => {
       if (!runs.length) return;
       downloadSavedSummaryCsv(runs);
     });
 
-    document.getElementById('btn-export-all-json').addEventListener('click', () => {
-      if (!runs.length) return;
-      downloadJson(runs, 'kvmoto_saved_runs');
-    });
-
-    document.getElementById('btn-clear-saved').addEventListener('click', () => {
+    document.getElementById('btn-clear-saved')?.addEventListener('click', () => {
       if (!runs.length) return;
       if (!window.confirm('localStorageに一時保存されている全シミュレーション結果を削除しますか？')) return;
       runs = clearRuns();
@@ -342,6 +430,7 @@ export function createSavedTab({
   return {
     init,
     render,
+    updateBadge,
     reload() {
       runs = loadSavedRuns();
       updateBadge();

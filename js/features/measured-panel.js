@@ -65,6 +65,7 @@ function createSampleMeasuredRun() {
 export function createMeasuredPanel({
   onDraftChanged,
   onRunsChanged,
+  onSaveAndView,
   onCompareMeasured,
   onEditLapChanged,
 }) {
@@ -437,6 +438,11 @@ export function createMeasuredPanel({
       saveCurrentDraft();
     });
 
+    document.getElementById('btn-meas-save-and-view')?.addEventListener('click', () => {
+      const saved = saveCurrentDraft();
+      if (saved) onSaveAndView?.(saved.id, editLap);
+    });
+
     document.getElementById('btn-meas-compare-now')?.addEventListener('click', () => {
       let targetId = activeId;
       if (!isPersisted || isDirty) {
@@ -450,9 +456,23 @@ export function createMeasuredPanel({
     });
   }
 
+  function removeById(id) {
+    const target = runs.find(r => r.id === id);
+    if (!target) return false;
+    if (!window.confirm(`実測データ「${target.name}」を削除しますか？`)) return false;
+    const { runs: nextRuns } = deleteMeasuredRun(id);
+    runs = nextRuns;
+    reloadFromStorage();
+    setFeedback('実測データを削除しました。');
+    onRunsChanged?.(runs, activeId);
+    return true;
+  }
+
   return {
     init,
     reloadFromStorage,
+    selectRunById,
+    removeById,
     getRuns: () => runs,
     getDraft: () => structuredClone(draft),
     getActiveId: () => (isPersisted ? activeId : null),
