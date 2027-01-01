@@ -8,6 +8,12 @@ export function normalizeThemeMode(value) {
   return THEME_MODES.includes(value) ? value : 'auto';
 }
 
+export function getNextThemeMode(currentMode) {
+  const normalized = normalizeThemeMode(currentMode);
+  const idx = THEME_MODES.indexOf(normalized);
+  return THEME_MODES[(idx + 1) % THEME_MODES.length];
+}
+
 export function getSystemTheme() {
   if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
     return window.matchMedia(LIGHT_MEDIA_QUERY).matches ? 'light' : 'dark';
@@ -116,10 +122,15 @@ export function initTheme({ onChange } = {}) {
     }
   }
 
+  function cycleMode() {
+    return setMode(getNextThemeMode(currentMode));
+  }
+
   return {
     getMode: () => currentMode,
     getResolved: () => currentResolved,
     setMode,
+    cycleMode,
     dispose,
   };
 }

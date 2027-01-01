@@ -1,52 +1,134 @@
-/* Mode switcher, global JSON backup/import banners, and Visualizer mode panels */
+/* Chrome-style mode tabs, compact utility buttons, backup banners, and Visualizer mode panels */
 
 .topbar-actions {
   display: flex;
   align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
+  gap: 8px;
+  flex-wrap: nowrap;
   justify-content: flex-end;
   flex-shrink: 0;
-}
-
-.mode-switcher {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  padding: 3px;
-  background: var(--surface);
-  border: 1px solid var(--border-subtle);
-  border-radius: 999px;
-  box-shadow: var(--shadow-card);
-}
-
-.mode-btn {
-  border: none;
-  background: transparent;
-  color: var(--muted);
-  border-radius: 999px;
-  padding: 6px 14px;
-  font-size: 12.5px;
-  font-weight: 700;
-  line-height: 1.2;
-  cursor: pointer;
-  white-space: nowrap;
-  transition: background-color 0.15s, color 0.15s;
-}
-
-.mode-btn:hover {
-  color: var(--text);
-}
-
-.mode-btn.active {
-  background: var(--accent-strong);
-  color: #fff;
 }
 
 .backup-actions {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+}
+
+.util-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 34px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 1px solid var(--border-control);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: var(--shadow-card);
+  transition: background-color 0.15s, border-color 0.15s, color 0.15s;
+}
+
+.util-btn:hover {
+  background: var(--surface-hover);
+  border-color: var(--accent);
+}
+
+.util-icon {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+
+.util-label-short {
+  display: none;
+}
+
+/* Chrome-style browser tab strip */
+.chrome-tabstrip-wrap {
+  max-width: 1520px;
+  margin: 0 auto;
+  padding: 2px 24px 0;
+}
+
+.chrome-tabstrip {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  margin-bottom: -1px;
+}
+
+.chrome-tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-width: 176px;
+  height: 38px;
+  padding: 0 20px;
+  border: 1px solid transparent;
+  border-bottom: none;
+  border-radius: 11px 11px 0 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  cursor: pointer;
+  white-space: nowrap;
+  user-select: none;
+  transition: background-color 0.15s, color 0.15s;
+}
+
+.chrome-tab:hover:not(.active) {
+  background: var(--chrome-tab-hover);
+  color: var(--text);
+}
+
+.chrome-tab.active {
+  background: var(--bg);
+  color: var(--text-strong);
+  border-color: var(--border-subtle);
+  z-index: 2;
+}
+
+/* Subtle top accent pill inside active tab */
+.chrome-tab.active .chrome-tab-icon {
+  color: var(--accent);
+}
+
+/* Chrome-style inverted rounded bottom flares connecting active tab to page background */
+.chrome-tab.active::before,
+.chrome-tab.active::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  width: 10px;
+  height: 10px;
+  pointer-events: none;
+}
+
+.chrome-tab.active::before {
+  left: -10px;
+  background: radial-gradient(circle at 0 0, transparent 9.5px, var(--bg) 10px);
+}
+
+.chrome-tab.active::after {
+  right: -10px;
+  background: radial-gradient(circle at 100% 0, transparent 9.5px, var(--bg) 10px);
+}
+
+.chrome-tab-icon {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+  opacity: 0.9;
 }
 
 .global-banner-wrap {
@@ -208,8 +290,12 @@
   cursor: not-allowed;
 }
 
-/* Responsive tweaks for new topbar & visualizer elements */
+/* Responsive tweaks for header, Chrome tabs & visualizer elements */
 @media (max-width: 1080px) {
+  .chrome-tabstrip-wrap {
+    padding: 2px 16px 0;
+  }
+
   .global-banner-wrap {
     padding: 6px 16px 0;
   }
@@ -217,15 +303,49 @@
 
 @media (max-width: 720px) {
   .topbar-actions {
-    width: 100%;
-    justify-content: space-between;
-    gap: 8px;
+    gap: 6px;
   }
 
-  .mode-btn {
-    padding: 6px 12px;
-    font-size: 12px;
-    min-height: 32px;
+  .util-btn {
+    height: 32px;
+    padding: 0 9px;
+    font-size: 11.5px;
+    gap: 4px;
+  }
+
+  .util-label-full {
+    display: none;
+  }
+
+  .util-label-short {
+    display: inline;
+  }
+
+  .theme-cycle-btn {
+    width: 32px;
+    height: 32px;
+  }
+
+  .chrome-tabstrip-wrap {
+    padding: 2px 10px 0;
+  }
+
+  .chrome-tabstrip {
+    gap: 2px;
+  }
+
+  .chrome-tab {
+    flex: 1 1 50%;
+    min-width: 0;
+    height: 40px;
+    padding: 0 10px;
+    font-size: 13px;
+  }
+
+  /* Avoid clipping bottom flares at outer viewport edges when tabs are full-width */
+  .chrome-tab:first-child.active::before,
+  .chrome-tab:last-child.active::after {
+    display: none;
   }
 
   .global-banner-wrap {

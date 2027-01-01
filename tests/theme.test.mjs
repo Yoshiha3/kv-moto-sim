@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   THEME_STORAGE_KEY,
   normalizeThemeMode,
+  getNextThemeMode,
   resolveTheme,
   loadThemeMode,
   saveThemeMode,
@@ -142,6 +143,19 @@ describe('theme: DOM application and OS preference reactivity', () => {
       assert.equal(storage.getItem(THEME_STORAGE_KEY), 'auto');
       assert.equal(ctrl.getResolved(), 'light');
       assert.equal(changes.length, 3);
+
+      // Cycle helper progresses auto -> light -> dark -> auto
+      assert.equal(getNextThemeMode('auto'), 'light');
+      assert.equal(getNextThemeMode('light'), 'dark');
+      assert.equal(getNextThemeMode('dark'), 'auto');
+      assert.equal(getNextThemeMode('invalid'), 'light');
+
+      ctrl.cycleMode();
+      assert.equal(ctrl.getMode(), 'light');
+      ctrl.cycleMode();
+      assert.equal(ctrl.getMode(), 'dark');
+      ctrl.cycleMode();
+      assert.equal(ctrl.getMode(), 'auto');
 
       ctrl.dispose();
       assert.equal(listenerCount(), 0);

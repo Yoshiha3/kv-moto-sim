@@ -12,7 +12,7 @@ import {
 } from './backup.js';
 import { formatTime, formatDelta, escapeHtml, shortenLabel } from './format.js';
 import { bindHorizontalScrollLock } from './scroll-lock.js';
-import { initTheme } from './theme.js';
+import { initTheme, getNextThemeMode } from './theme.js';
 import { createControls } from './features/controls.js';
 import { createProfileTab, createProfileView } from './features/profile.js';
 import { createCompareTab, createValueSimCache } from './features/compare.js';
@@ -481,7 +481,7 @@ function switchMode(mode, subTab = null) {
   setControlsDrawerOpen(false);
   state.appMode = mode;
 
-  document.querySelectorAll('#mode-switcher .mode-btn').forEach(btn => {
+  document.querySelectorAll('#mode-switcher [data-app-mode]').forEach(btn => {
     const active = btn.dataset.appMode === mode;
     btn.classList.toggle('active', active);
     btn.setAttribute('aria-selected', String(active));
@@ -600,11 +600,50 @@ function initBackupControls() {
   });
 }
 
+// --- Theme Cycle Button ---
+const THEME_META = Object.freeze({
+  auto: {
+    label: '自動',
+    svg: '<circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor"/>',
+  },
+  light: {
+    label: 'ライト',
+    svg: '<circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M12 2.5v2.2M12 19.3v2.2M4.9 4.9l1.6 1.6M17.5 17.5l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.9 19.1l1.6-1.6M17.5 6.5l1.6-1.6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>',
+  },
+  dark: {
+    label: 'ダーク',
+    svg: '<path d="M20.2 14.8A8.5 8.5 0 0 1 9.2 3.8a8.5 8.5 0 1 0 11 11Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
+  },
+});
+
+function syncThemeCycleButton(mode) {
+  const btn = document.getElementById('btn-theme-cycle');
+  if (!btn) return;
+  const cur = THEME_META[mode] || THEME_META.auto;
+  const nextKey = getNextThemeMode(mode);
+  const next = THEME_META[nextKey] || THEME_META.light;
+  const label = `テーマ: ${cur.label}（クリックで${next.label}に切替）`;
+  btn.dataset.themeMode = mode;
+  btn.setAttribute('aria-label', label);
+  btn.setAttribute('title', label);
+  const svg = btn.querySelector('.theme-icon');
+  if (svg) svg.innerHTML = cur.svg;
+}
+
 // --- Bootstrap ---
 function bootstrap() {
-  initTheme({
-    onChange: () => renderActiveView(),
+  const themeController = initTheme({
+    onChange: ({ mode }) => {
+      syncThemeCycleButton(mode);
+      renderActiveView();
+    },
   });
+  syncThemeCycleButton(themeController.getMode());
+
+  document.getElementById('btn-theme-cycle')?.addEventListener('click', () => {
+    themeController.cycleMode();
+  });
+
   controls.init();
   simProfileTab.init();
   measuredPanel.init();
@@ -613,8 +652,8 @@ function bootstrap() {
   savedTab.init();
   initBackupControls();
 
-  // Mode switcher
-  document.querySelectorAll('#mode-switcher .mode-btn').forEach(btn => {
+  // Mode switcher (Chrome-style tabs)
+  document.querySelectorAll('#mode-switcher [data-app-mode]').forEach(btn => {
     btn.addEventListener('click', () => switchMode(btn.dataset.appMode));
   });
 

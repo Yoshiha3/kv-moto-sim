@@ -1,13 +1,18 @@
-/* Topbar, page grid layout, surfaces, and mobile drawer/FAB shells */
+/* Header shell, topbar, Chrome-style mode tabs, page grid layout, and drawer/FAB shells */
+
+.app-header-shell {
+  background: var(--header-strip-bg);
+  border-bottom: 1px solid var(--border-subtle);
+}
 
 .topbar {
   display: flex;
   justify-content: space-between;
-  align-items: flex-start;
-  gap: 16px;
+  align-items: center;
+  gap: 12px;
   max-width: 1520px;
   margin: 0 auto;
-  padding: 20px 24px 6px;
+  padding: 12px 24px 8px;
 }
 
 .topbar-title {
@@ -16,52 +21,52 @@
 
 .topbar-title h1 {
   margin: 0;
-  font-size: 20px;
+  font-size: 18px;
   font-weight: 700;
   letter-spacing: 0.01em;
   color: var(--text-strong);
+  line-height: 1.25;
 }
 
 .subtitle {
   display: block;
-  font-size: 12px;
+  font-size: 11.5px;
   color: var(--muted);
-  margin-top: 4px;
+  margin-top: 2px;
 }
 
-.theme-switcher {
+.theme-cycle-btn {
+  position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 3px;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
   flex-shrink: 0;
-  padding: 3px;
+  border-radius: 50%;
+  border: 1px solid var(--border-control);
   background: var(--surface);
-  border: 1px solid var(--border-subtle);
-  border-radius: 999px;
-  box-shadow: var(--shadow-card);
-}
-
-.theme-btn {
-  border: none;
-  background: transparent;
-  color: var(--muted);
-  border-radius: 999px;
-  padding: 5px 11px;
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 1.2;
-  cursor: pointer;
-  white-space: nowrap;
-  transition: background-color 0.15s, color 0.15s;
-}
-
-.theme-btn:hover {
   color: var(--text);
+  cursor: pointer;
+  box-shadow: var(--shadow-card);
+  transition: background-color 0.15s, border-color 0.15s, color 0.15s, transform 0.12s;
 }
 
-.theme-btn.active {
-  background: var(--accent-strong);
-  color: #fff;
+.theme-cycle-btn:hover {
+  background: var(--surface-hover);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.theme-cycle-btn:active {
+  transform: scale(0.94);
+}
+
+.theme-cycle-btn .theme-icon {
+  width: 17px;
+  height: 17px;
+  display: block;
 }
 
 .drawer-backdrop,

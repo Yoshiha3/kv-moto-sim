@@ -22,30 +22,54 @@
   <link rel="stylesheet" href="./style.css" />
 </head>
 <body>
-  <header class="topbar">
-    <div class="topbar-title">
-      <h1>KV-Moto 鈴鹿走行シミュレーター &amp; ビジュアライザー</h1>
-      <span class="subtitle">鈴鹿フルコース 5,807m（公式4セクタ・8計測地点対応） / eneloop BK-3MCD×40本 / 実測・シミュ横断比較</span>
+  <header class="app-header-shell">
+    <div class="topbar">
+      <div class="topbar-title">
+        <h1>KV-Moto 鈴鹿シミュレーター</h1>
+        <span class="subtitle">鈴鹿フルコース 5,807m（公式4セクタ・8計測地点） / eneloop BK-3MCD×40本 / 実測・シミュ比較</span>
+      </div>
+
+      <div class="topbar-actions">
+        <div class="backup-actions" role="group" aria-label="データ共有・バックアップ">
+          <button id="btn-backup-export" class="util-btn" type="button" title="実測データ・カスタムプリセット・保存結果をまるごとJSON出力">
+            <svg class="util-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 3v11m0 0l-4-4m4 4l4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+            <span class="util-label-full">JSON出力</span>
+            <span class="util-label-short">出力</span>
+          </button>
+          <button id="btn-backup-import" class="util-btn" type="button" title="JSONファイルから実測データ・プリセット・保存結果を取り込み">
+            <svg class="util-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 15V4m0 0L8 8m4-4l4 4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+            <span class="util-label-full">JSON読込</span>
+            <span class="util-label-short">読込</span>
+          </button>
+          <input id="input-backup-file" type="file" accept=".json,application/json" hidden />
+        </div>
+
+        <button id="btn-theme-cycle" class="theme-cycle-btn" type="button" data-theme-mode="auto" aria-label="テーマ: 自動（クリックでライトに切替）" title="テーマ: 自動（クリックでライトに切替）">
+          <svg class="theme-icon" viewBox="0 0 24 24" aria-hidden="true"></svg>
+        </button>
+      </div>
     </div>
 
-    <div class="topbar-actions">
-      <div id="mode-switcher" class="mode-switcher" role="tablist" aria-label="アプリモード">
-        <button type="button" class="mode-btn active" data-app-mode="simulate" role="tab" aria-selected="true">シミュレート</button>
-        <button type="button" class="mode-btn" data-app-mode="visualize" role="tab" aria-selected="false">ビジュアライズ</button>
+    <nav class="chrome-tabstrip-wrap" aria-label="アプリモード">
+      <div id="mode-switcher" class="chrome-tabstrip" role="tablist">
+        <button type="button" class="chrome-tab active" data-app-mode="simulate" role="tab" aria-selected="true">
+          <svg class="chrome-tab-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 3v3m6.36 1.64-2.12 2.12M21 12h-3M5.64 7.64l2.12 2.12M3 12h3m6 2 4-4m-4 4a2 2 0 1 0 0 4 2 2 0 0 0 0-4Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+          <span class="chrome-tab-label">シミュレート</span>
+        </button>
+        <button type="button" class="chrome-tab" data-app-mode="visualize" role="tab" aria-selected="false">
+          <svg class="chrome-tab-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4 19h16M6 15l4-5 4 3 4-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+          <span class="chrome-tab-label">ビジュアライズ</span>
+        </button>
       </div>
-
-      <div class="backup-actions" role="group" aria-label="データ共有・バックアップ">
-        <button id="btn-backup-export" class="btn btn-secondary btn-xs" type="button" title="実測データ・カスタムプリセット・保存結果をまるごとJSON出力">全JSON出力</button>
-        <button id="btn-backup-import" class="btn btn-secondary btn-xs" type="button" title="JSONファイルから実測データ・プリセット・保存結果を取り込み">JSON読込</button>
-        <input id="input-backup-file" type="file" accept=".json,application/json" hidden />
-      </div>
-
-      <div id="theme-switcher" class="theme-switcher" role="group" aria-label="表示テーマ">
-        <button type="button" class="theme-btn active" data-theme-mode="auto" aria-pressed="true">自動</button>
-        <button type="button" class="theme-btn" data-theme-mode="light" aria-pressed="false">ライト</button>
-        <button type="button" class="theme-btn" data-theme-mode="dark" aria-pressed="false">ダーク</button>
-      </div>
-    </div>
+    </nav>
   </header>
 
   <div class="global-banner-wrap">
