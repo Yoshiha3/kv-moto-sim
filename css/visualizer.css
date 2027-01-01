@@ -96,13 +96,13 @@
   flex-wrap: wrap;
 }
 
-/* Primary Sidebar header, scrollable panes & fixed unified save footer */
+/* Primary Sidebar header, Chrome-style 2-tab strip, scrollable panes & fixed save footer */
 .sidebar-header {
   flex: 0 0 auto;
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 12px 14px 10px;
+  gap: 8px;
+  padding: 10px 10px 0;
   background: var(--header-strip-bg);
   border-bottom: 1px solid var(--border-subtle);
 }
@@ -112,6 +112,20 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  padding: 0 4px;
+}
+
+.sidebar-tabstrip {
+  --chrome-tab-active-bg: var(--surface);
+  gap: 2px;
+}
+
+.sidebar-tabstrip .chrome-tab {
+  flex: 1 1 50%;
+  min-width: 0;
+  height: 36px;
+  padding: 0 10px;
+  font-size: 12.5px;
 }
 
 .sidebar-title-group {
@@ -240,6 +254,7 @@
 }
 
 .chrome-tab {
+  --chrome-tab-active-bg: var(--workspace-bg);
   position: relative;
   display: inline-flex;
   align-items: center;
@@ -269,7 +284,7 @@
 }
 
 .chrome-tab.active {
-  background: var(--workspace-bg);
+  background: var(--chrome-tab-active-bg);
   color: var(--text-strong);
   border-color: var(--border-subtle);
   z-index: 2;
@@ -291,12 +306,12 @@
 
 .chrome-tab.active::before {
   left: -9px;
-  background: radial-gradient(circle at 0 0, transparent 8.5px, var(--workspace-bg) 9px);
+  background: radial-gradient(circle at 0 0, transparent 8.5px, var(--chrome-tab-active-bg) 9px);
 }
 
 .chrome-tab.active::after {
   right: -9px;
-  background: radial-gradient(circle at 100% 0, transparent 8.5px, var(--workspace-bg) 9px);
+  background: radial-gradient(circle at 100% 0, transparent 8.5px, var(--chrome-tab-active-bg) 9px);
 }
 
 .chrome-tab-icon {

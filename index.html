@@ -92,9 +92,19 @@
           <button id="btn-close-sidebar" class="btn btn-primary btn-xs mobile-close-btn" type="button">結果を見る</button>
         </div>
 
-        <div id="sidebar-mode-tabs" class="seg-control" role="tablist" aria-label="データ作成手段">
-          <button type="button" class="seg-btn active" data-sidebar-tab="sim" role="tab" aria-selected="true">シミュレート</button>
-          <button type="button" class="seg-btn" data-sidebar-tab="measured" role="tab" aria-selected="false">実測入力</button>
+        <div id="sidebar-mode-tabs" class="chrome-tabstrip sidebar-tabstrip" role="tablist" aria-label="データ作成手段">
+          <button type="button" class="chrome-tab active" data-sidebar-tab="sim" role="tab" aria-selected="true">
+            <svg class="chrome-tab-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 3v3m6.36 1.64-2.12 2.12M21 12h-3M5.64 7.64l2.12 2.12M3 12h3m6 2 4-4m-4 4a2 2 0 1 0 0 4 2 2 0 0 0 0-4Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+            <span>シミュレート</span>
+          </button>
+          <button type="button" class="chrome-tab" data-sidebar-tab="measured" role="tab" aria-selected="false">
+            <svg class="chrome-tab-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M11 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5M18.5 2.5a2.12 2.12 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+            <span>実測入力</span>
+          </button>
         </div>
       </div>
 
