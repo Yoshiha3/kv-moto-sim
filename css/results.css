@@ -8,13 +8,14 @@
 
 .kpi-card {
   background: var(--surface);
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius);
   padding: 16px 18px;
   box-shadow: var(--shadow-card);
 }
 
 .kpi-highlight {
-  background: linear-gradient(160deg, rgba(14, 165, 233, 0.14), var(--surface) 72%);
+  background: var(--kpi-highlight-bg);
 }
 
 .kpi-label {
@@ -33,7 +34,7 @@
 
 .kpi-value.dnf {
   font-size: 18px;
-  color: #fca5a5;
+  color: var(--danger-text);
 }
 
 .kpi-value-sm {
@@ -75,7 +76,7 @@
 }
 
 .lap-ah {
-  color: #cbd5e1;
+  color: var(--text-heading);
   font-size: 11px;
 }
 
@@ -179,9 +180,10 @@
   min-width: 190px;
   max-width: 300px;
   padding: 10px 12px;
-  background: rgba(11, 17, 32, 0.94);
+  background: var(--tooltip-bg);
+  border: 1px solid var(--tooltip-border);
   border-radius: var(--radius-sm);
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.52);
+  box-shadow: var(--tooltip-shadow);
   font-size: 11.5px;
   line-height: 1.45;
   color: var(--text);
@@ -231,6 +233,7 @@
 .canvas-wrap {
   width: 100%;
   background: var(--surface-input);
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
   overflow: hidden;
 }
@@ -310,7 +313,7 @@
 }
 
 .data-table tr.row-current {
-  background: rgba(56, 189, 248, 0.1);
+  background: var(--row-current-bg);
 }
 
 .table-empty-cell {

@@ -1,9 +1,17 @@
 /* Topbar, page grid layout, surfaces, and mobile drawer/FAB shells */
 
 .topbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
   max-width: 1520px;
   margin: 0 auto;
   padding: 20px 24px 6px;
+}
+
+.topbar-title {
+  min-width: 0;
 }
 
 .topbar-title h1 {
@@ -19,6 +27,41 @@
   font-size: 12px;
   color: var(--muted);
   margin-top: 4px;
+}
+
+.theme-switcher {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+  padding: 3px;
+  background: var(--surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+  box-shadow: var(--shadow-card);
+}
+
+.theme-btn {
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  border-radius: 999px;
+  padding: 5px 11px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.15s, color 0.15s;
+}
+
+.theme-btn:hover {
+  color: var(--text);
+}
+
+.theme-btn.active {
+  background: var(--accent-strong);
+  color: #fff;
 }
 
 .drawer-backdrop,
@@ -38,6 +81,7 @@
 
 .panel {
   background: var(--surface);
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius);
   box-shadow: var(--shadow-card);
 }
