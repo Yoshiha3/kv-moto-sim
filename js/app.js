@@ -43,6 +43,7 @@ const savedTab = createSavedTab({
     state.params = restored;
     controls.syncFromParams({ clearFeedback: true });
     recomputeAndRender();
+    setControlsDrawerOpen(false);
   },
   onCompareRun(runId) {
     compareTab.addSavedRun(runId);
@@ -123,6 +124,38 @@ function renderSummary() {
   const maxKmh = Math.max(...sim.attacks.map(a => a.maxSpeedKmh));
   document.getElementById('kpi-speed').textContent = `${sim.avgSpeedKmh.toFixed(1)} / ${maxKmh.toFixed(1)} km/h`;
   document.getElementById('kpi-speed-sub').textContent = `総消費エネルギー: ${sim.totalEnergyWh.toFixed(1)} Wh`;
+
+  const drawerSummaryEl = document.getElementById('drawer-live-summary');
+  if (drawerSummaryEl) {
+    drawerSummaryEl.textContent = `${sim.totalStr} / ${sim.totalMassKg}kg / 残${sim.finalSocPct.toFixed(0)}%`;
+  }
+  const fabMetaEl = document.getElementById('mobile-fab-meta');
+  if (fabMetaEl) {
+    fabMetaEl.textContent = `${sim.totalMassKg}kg · ${sim.totalStr}`;
+  }
+}
+
+const MOBILE_DRAWER_QUERY = '(max-width: 1080px)';
+
+function isMobileDrawerViewport() {
+  return typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+    ? window.matchMedia(MOBILE_DRAWER_QUERY).matches
+    : false;
+}
+
+function setControlsDrawerOpen(open) {
+  const shouldOpen = Boolean(open) && isMobileDrawerViewport();
+  const panel = document.getElementById('controls-panel');
+  const backdrop = document.getElementById('drawer-backdrop');
+  if (!panel || !backdrop) return;
+
+  panel.classList.toggle('is-open', shouldOpen);
+  backdrop.hidden = !shouldOpen;
+  document.documentElement.classList.toggle('drawer-open', shouldOpen);
+  document.body.classList.toggle('drawer-open', shouldOpen);
+
+  const fabTrigger = document.getElementById('mobile-fab-controls');
+  if (fabTrigger) fabTrigger.setAttribute('aria-expanded', String(shouldOpen));
 }
 
 function renderActiveTab() {
@@ -172,16 +205,28 @@ function bootstrap() {
   savedTab.init();
 
   document.querySelectorAll('.tab-btn').forEach(btn => {
-    btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+    btn.addEventListener('click', () => {
+      switchTab(btn.dataset.tab);
+      btn.scrollIntoView({ behavior: 'smooth', inline: 'nearest', block: 'nearest' });
+    });
   });
-  document.getElementById('btn-jump-saved').addEventListener('click', () => switchTab('saved'));
-  document.getElementById('btn-export-current-csv').addEventListener('click', () => {
+  document.getElementById('btn-export-current-csv')?.addEventListener('click', () => {
     if (!state.simResult) return;
     downloadTelemetryCsv(state.simResult.attacks, `${state.activePresetId}_${state.simResult.totalMassKg}kg`);
   });
 
+  document.getElementById('mobile-fab-controls')?.addEventListener('click', () => setControlsDrawerOpen(true));
+  document.getElementById('btn-close-controls')?.addEventListener('click', () => setControlsDrawerOpen(false));
+  document.getElementById('drawer-backdrop')?.addEventListener('click', () => setControlsDrawerOpen(false));
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') setControlsDrawerOpen(false);
+  });
+
   let resizeTimer = null;
   window.addEventListener('resize', () => {
+    if (!isMobileDrawerViewport()) {
+      setControlsDrawerOpen(false);
+    }
     clearTimeout(resizeTimer);
     resizeTimer = setTimeout(() => renderActiveTab(), 120);
   });

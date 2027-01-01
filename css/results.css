@@ -1,0 +1,323 @@
+/* KPI summary cards, underline tabs, chart stages, tooltips, and data tables */
+
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.kpi-card {
+  background: var(--surface);
+  border-radius: var(--radius);
+  padding: 16px 18px;
+  box-shadow: var(--shadow-card);
+}
+
+.kpi-highlight {
+  background: linear-gradient(160deg, rgba(14, 165, 233, 0.14), var(--surface) 72%);
+}
+
+.kpi-label {
+  font-size: 11.5px;
+  color: var(--muted);
+  margin-bottom: 6px;
+}
+
+.kpi-value {
+  font-size: 24px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-strong);
+  line-height: 1.2;
+}
+
+.kpi-value.dnf {
+  font-size: 18px;
+  color: #fca5a5;
+}
+
+.kpi-value-sm {
+  font-size: 18px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-strong);
+  line-height: 1.3;
+}
+
+.kpi-sub {
+  font-size: 11.5px;
+  color: var(--muted);
+  margin-top: 6px;
+}
+
+.kpi-laps {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.lap-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.lap-tag {
+  color: var(--muted);
+  width: 28px;
+}
+
+.lap-time {
+  font-weight: 600;
+  color: var(--text-strong);
+}
+
+.lap-ah {
+  color: #cbd5e1;
+  font-size: 11px;
+}
+
+/* Underline tabs */
+.tabs-bar {
+  display: flex;
+  gap: 8px;
+  border-bottom: 1px solid var(--border-subtle);
+  padding: 0 2px;
+}
+
+.tab-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  background: transparent;
+  color: var(--muted);
+  border: none;
+  padding: 10px 14px 12px;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: color 0.15s;
+}
+
+.tab-btn:hover {
+  color: var(--text);
+}
+
+.tab-btn::after {
+  content: "";
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: -1px;
+  height: 2px;
+  border-radius: 2px;
+  background: transparent;
+  transition: background-color 0.15s;
+}
+
+.tab-btn.active {
+  color: var(--text-strong);
+}
+
+.tab-btn.active::after {
+  background: var(--accent);
+}
+
+.tab-panel {
+  display: none;
+}
+
+.tab-panel.active {
+  display: block;
+}
+
+/* Chart panels & toolbars */
+.chart-panel {
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.chart-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.chart-toolbar-spaced {
+  margin-top: 8px;
+}
+
+.toolbar-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.toolbar-label {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* Canvas containers & interactive tooltip */
+.chart-stage {
+  position: relative;
+}
+
+.chart-tooltip {
+  position: absolute;
+  top: 8px;
+  left: 0;
+  z-index: 20;
+  pointer-events: none;
+  min-width: 190px;
+  max-width: 300px;
+  padding: 10px 12px;
+  background: rgba(11, 17, 32, 0.94);
+  border-radius: var(--radius-sm);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.52);
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  backdrop-filter: blur(6px);
+}
+
+.chart-tooltip-head {
+  font-weight: 700;
+  color: var(--text-strong);
+  padding-bottom: 5px;
+  margin-bottom: 6px;
+  border-bottom: 1px solid var(--border-subtle);
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.chart-tooltip-grid {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 3px 12px;
+  align-items: center;
+}
+
+.chart-tooltip-label {
+  color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.chart-tooltip-val {
+  text-align: right;
+  font-weight: 600;
+  color: var(--text-strong);
+}
+
+.tooltip-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.canvas-wrap {
+  width: 100%;
+  background: var(--surface-input);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+
+.canvas-wrap canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.chart-stage .canvas-wrap canvas {
+  touch-action: pan-y;
+}
+
+.map-wrap {
+  height: 270px;
+}
+
+.telemetry-wrap {
+  height: 230px;
+}
+
+.sweep-wrap {
+  height: 280px;
+}
+
+.compare-wrap {
+  height: 230px;
+}
+
+.detail-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  font-size: 12px;
+  color: var(--muted);
+  padding: 10px 14px;
+  background: var(--surface-subtle);
+  border-radius: var(--radius-sm);
+}
+
+.detail-strip strong {
+  color: var(--text-strong);
+}
+
+/* Data tables */
+.table-wrap {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.data-table th,
+.data-table td {
+  padding: 10px 10px;
+  border-bottom: 1px solid var(--border-subtle);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.data-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.data-table th {
+  color: var(--muted);
+  font-weight: 600;
+  font-size: 11.5px;
+}
+
+.data-table tr.row-current {
+  background: rgba(56, 189, 248, 0.1);
+}
+
+.table-empty-cell {
+  text-align: center;
+  color: var(--muted);
+  padding: 22px;
+}
+
+.action-cell {
+  display: flex;
+  gap: 6px;
+}

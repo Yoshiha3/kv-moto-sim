@@ -108,20 +108,26 @@ export function getStorageStats() {
 
 export function drawSavedComparisonChart(canvas, runs) {
   const { ctx, w, h } = prepareCanvas(canvas);
+  const compact = w < 520;
   if (!runs.length) {
     ctx.fillStyle = '#94a3b8';
-    ctx.font = '13px system-ui, sans-serif';
+    ctx.font = compact ? '11.5px system-ui, sans-serif' : '13px system-ui, sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('まだ保存された結果がありません。左パネルの「この結果を保存」で記録すると比較できます。', w / 2, h / 2);
+    if (compact) {
+      ctx.fillText('まだ保存された結果がありません。', w / 2, h / 2 - 8);
+      ctx.fillText('「条件設定」下部の保存ボタンで記録できます。', w / 2, h / 2 + 12);
+    } else {
+      ctx.fillText('まだ保存された結果がありません。左パネルの「この結果を保存」で記録すると比較できます。', w / 2, h / 2);
+    }
     return;
   }
 
   const shown = runs.slice(0, 8);
-  const mL = 140;
-  const mR = 86;
+  const mL = compact ? Math.max(92, Math.min(118, Math.round(w * 0.34))) : 140;
+  const mR = compact ? 64 : 86;
   const mT = 24;
   const mB = 16;
-  const plotW = Math.max(80, w - mL - mR);
+  const plotW = Math.max(60, w - mL - mR);
   const rowH = Math.min(34, (h - mT - mB) / shown.length);
 
   const maxSec = Math.max(
@@ -131,9 +137,10 @@ export function drawSavedComparisonChart(canvas, runs) {
 
   const colors = ['#38bdf8', '#818cf8', '#f59e0b'];
   const labels = ['1st', '2nd', '3rd'];
-  ctx.font = '11px system-ui, sans-serif';
+  ctx.font = compact ? '10px system-ui, sans-serif' : '11px system-ui, sans-serif';
+  const legendGap = compact ? 44 : 56;
   labels.forEach((lb, i) => {
-    const lx = mL + i * 56;
+    const lx = mL + i * legendGap;
     ctx.fillStyle = colors[i];
     ctx.fillRect(lx, 6, 10, 10);
     ctx.fillStyle = '#cbd5e1';
@@ -147,9 +154,10 @@ export function drawSavedComparisonChart(canvas, runs) {
 
     ctx.fillStyle = '#e2e8f0';
     ctx.textAlign = 'right';
-    ctx.font = '11px system-ui, sans-serif';
-    const shortName = shortenLabel(run.name, 14);
-    ctx.fillText(`${shortName} (${run.summary.totalMassKg}kg)`, mL - 10, y + barH * 0.72);
+    ctx.font = compact ? '10px system-ui, sans-serif' : '11px system-ui, sans-serif';
+    const shortName = shortenLabel(run.name, compact ? 7 : 14);
+    const massSuffix = compact ? `${run.summary.totalMassKg}k` : `${run.summary.totalMassKg}kg`;
+    ctx.fillText(`${shortName} (${massSuffix})`, mL - 8, y + barH * 0.72);
 
     let cx = mL;
     if (run.summary.allFinished) {
