@@ -12,6 +12,9 @@
 
   .layout,
   .layout.sidebar-collapsed {
+    flex: 0 0 auto;
+    height: auto;
+    overflow: visible;
     grid-template-columns: 1fr;
     padding: 12px 14px 88px;
     gap: 14px;

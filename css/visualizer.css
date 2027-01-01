@@ -1,4 +1,4 @@
-/* Primary Sidebar (Data Creation), Chrome-style Main Tabs, Unified Source Picker, and Utility Controls */
+/* Primary Sidebar (Data Creation + fixed Save Footer), Chrome-style Tabs, Borderless Source Picker */
 
 .topbar-actions {
   display: flex;
@@ -51,16 +51,18 @@
 
 /* Global JSON import / feedback banners */
 .global-banner-wrap {
+  flex: 0 0 auto;
+  width: 100%;
   max-width: 1560px;
   margin: 0 auto;
-  padding: 8px 20px 0;
+  padding: 0 20px;
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
 
-.global-banner-wrap:empty {
-  display: none;
+.global-banner-wrap > :not([hidden]) {
+  margin-top: 8px;
 }
 
 .import-banner,
@@ -94,8 +96,9 @@
   flex-wrap: wrap;
 }
 
-/* Primary Sidebar header & 2-tab switcher (Simulate / Measured) */
+/* Primary Sidebar header, scrollable panes & fixed unified save footer */
 .sidebar-header {
+  flex: 0 0 auto;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -122,7 +125,6 @@
   font-size: 12.5px;
   font-weight: 700;
   letter-spacing: 0.04em;
-  text-transform: uppercase;
   color: var(--text-heading);
 }
 
@@ -130,6 +132,41 @@
   display: flex;
   flex-direction: column;
   gap: 20px;
+}
+
+.sidebar-footer {
+  flex: 0 0 auto;
+  padding: 12px 14px;
+  background: var(--header-strip-bg);
+  border-top: 1px solid var(--border-panel);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sidebar-footer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sidebar-save-label {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text-heading);
+}
+
+.sidebar-footer input[type="text"] {
+  width: 100%;
+}
+
+.sidebar-footer .hint-text {
+  margin-top: 0;
+}
+
+.sidebar-footer .hint-text:empty {
+  display: none;
 }
 
 /* Compact live simulation summary inside sidebar */
@@ -178,14 +215,13 @@
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 8px;
-  margin-top: 8px;
 }
 
-/* Main Visualizer Chrome-style Tab Strip (Single top-level tab row) */
+/* Main Visualizer Chrome-style Tab Strip integrated into top of framed pane */
 .main-tabstrip-shell {
+  flex: 0 0 auto;
   background: var(--header-strip-bg);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius) var(--radius) 0 0;
+  border-bottom: 1px solid var(--border-subtle);
   padding: 6px 10px 0;
 }
 
@@ -233,7 +269,7 @@
 }
 
 .chrome-tab.active {
-  background: var(--bg);
+  background: var(--workspace-bg);
   color: var(--text-strong);
   border-color: var(--border-subtle);
   z-index: 2;
@@ -255,12 +291,12 @@
 
 .chrome-tab.active::before {
   left: -9px;
-  background: radial-gradient(circle at 0 0, transparent 8.5px, var(--bg) 9px);
+  background: radial-gradient(circle at 0 0, transparent 8.5px, var(--workspace-bg) 9px);
 }
 
 .chrome-tab.active::after {
   right: -9px;
-  background: radial-gradient(circle at 100% 0, transparent 8.5px, var(--bg) 9px);
+  background: radial-gradient(circle at 100% 0, transparent 8.5px, var(--workspace-bg) 9px);
 }
 
 .chrome-tab-icon {
@@ -276,7 +312,7 @@
   gap: 16px;
 }
 
-/* Unified Source Picker Card shared across Profile, Compare, and Weight Sensitivity */
+/* Unified Source Picker Card (borderless rows to avoid nested-border noise) */
 .source-picker {
   padding: 14px 16px;
   display: flex;
@@ -301,17 +337,31 @@
 .source-picker-list {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
 }
 
 .source-row {
   display: grid;
   align-items: center;
   gap: 10px;
-  padding: 8px 12px;
+  padding: 6px 10px;
   background: var(--surface-subtle);
-  border: 1px solid var(--border-subtle);
+  border: none;
   border-radius: var(--radius-sm);
+}
+
+.source-row .input-select {
+  min-width: 0;
+  background: var(--surface);
+  border-color: transparent;
+}
+
+.source-row .input-select:hover {
+  border-color: var(--border-control);
+}
+
+.source-row .input-select:focus {
+  border-color: var(--accent);
 }
 
 .source-row-single {
@@ -320,10 +370,6 @@
 
 .source-row-single.has-lap {
   grid-template-columns: auto minmax(180px, 1fr) 86px auto;
-}
-
-.source-row .input-select {
-  min-width: 0;
 }
 
 .source-row-meta {
@@ -338,7 +384,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px 14px;
-  padding-top: 2px;
+  padding-top: 4px;
 }
 
 /* Measured dataset editor inside Primary Sidebar */
@@ -415,16 +461,6 @@
   text-align: right;
 }
 
-.meas-save-actions {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.meas-save-actions .btn {
-  width: 100%;
-}
-
 .chip:disabled {
   opacity: 0.35;
   cursor: not-allowed;
@@ -432,6 +468,13 @@
 
 /* Responsive adjustments */
 @media (max-width: 1080px) {
+  html,
+  body {
+    height: auto;
+    overflow: visible;
+    overflow-x: clip;
+  }
+
   .sidebar-toggle-btn {
     display: none;
   }
@@ -441,7 +484,21 @@
   }
 
   .global-banner-wrap {
-    padding: 6px 16px 0;
+    padding: 0 14px;
+  }
+
+  .main-area {
+    height: auto;
+    overflow: visible;
+  }
+
+  .visualizer-scroll-body {
+    overflow: visible;
+    padding: 14px;
+  }
+
+  .sidebar-footer {
+    padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
   }
 }
 
@@ -481,8 +538,12 @@
     font-size: 12.5px;
   }
 
+  .visualizer-scroll-body {
+    padding: 12px;
+  }
+
   .global-banner-wrap {
-    padding: 6px 12px 0;
+    padding: 0 12px;
   }
 
   .source-picker {
