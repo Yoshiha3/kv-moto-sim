@@ -50,14 +50,14 @@ export function buildTelemetryCsv(attacks) {
       lines.push([
         `${a.lap}`,
         pt.d,
-        pt.elev,
-        pt.gradePct,
-        pt.speedKmh,
-        pt.currentA,
-        pt.voltageV,
-        pt.powerW,
-        pt.usedAh,
-        pt.socPct,
+        pt.elev ?? '',
+        pt.gradePct ?? '',
+        pt.speedKmh ?? '',
+        pt.currentA ?? '',
+        pt.voltageV ?? '',
+        pt.powerW ?? '',
+        pt.usedAh ?? pt.lapAh ?? '',
+        pt.socPct ?? '',
       ].join(','));
     }
   }
@@ -90,7 +90,12 @@ export function buildCheckpointsCsv(simResult) {
     for (let lap = 0; lap < 3; lap++) {
       const cp = simResult.attacks[lap]?.checkpoints?.[i];
       if (cp && cp.reached) {
-        row.push(cp.lapAh, cp.segAh, cp.totalAh, cp.timeSec);
+        row.push(
+          cp.lapAh ?? '',
+          cp.segAh ?? '',
+          cp.totalAh ?? '',
+          cp.timeSec ?? ''
+        );
       } else {
         row.push('', '', '', '');
       }
