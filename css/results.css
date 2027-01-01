@@ -110,7 +110,7 @@
   position: absolute;
   left: 8px;
   right: 8px;
-  bottom: -1px;
+  bottom: 0;
   height: 2px;
   border-radius: 2px;
   background: transparent;
@@ -279,6 +279,8 @@
 /* Data tables */
 .table-wrap {
   overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
   -webkit-overflow-scrolling: touch;
 }
 

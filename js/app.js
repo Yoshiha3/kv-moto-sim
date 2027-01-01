@@ -5,6 +5,7 @@ import { simulateRace } from './physics.js';
 import { getPresetById } from './presets.js';
 import { formatTime, formatDelta } from './format.js';
 import { downloadTelemetryCsv } from './export.js';
+import { bindHorizontalScrollLock } from './scroll-lock.js';
 import { createControls } from './features/controls.js';
 import { createProfileTab } from './features/profile.js';
 import { createCompareTab } from './features/compare.js';
@@ -214,6 +215,14 @@ function bootstrap() {
     if (!state.simResult) return;
     downloadTelemetryCsv(state.simResult.attacks, `${state.activePresetId}_${state.simResult.totalMassKg}kg`);
   });
+
+  document.querySelectorAll('.table-wrap').forEach(wrap => {
+    bindHorizontalScrollLock(wrap, { lockTouch: true, lockWheel: true });
+  });
+  const tabsBar = document.querySelector('.tabs-bar');
+  if (tabsBar) {
+    bindHorizontalScrollLock(tabsBar, { lockTouch: false, lockWheel: true });
+  }
 
   document.getElementById('mobile-fab-controls')?.addEventListener('click', () => setControlsDrawerOpen(true));
   document.getElementById('btn-close-controls')?.addEventListener('click', () => setControlsDrawerOpen(false));

@@ -23,6 +23,7 @@
     z-index: 90;
     background: rgba(2, 6, 23, 0.72);
     backdrop-filter: blur(2px);
+    touch-action: none;
   }
 
   /* Slide-in drawer with fixed header and dedicated scrollable body */
@@ -67,6 +68,7 @@
   .controls-body {
     flex: 1 1 auto;
     min-height: 0;
+    overflow-x: hidden;
     overflow-y: auto;
     overscroll-behavior: contain;
     -webkit-overflow-scrolling: touch;
@@ -193,7 +195,10 @@
 
   .tabs-bar {
     overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
     -webkit-overflow-scrolling: touch;
+    touch-action: pan-x;
     scrollbar-width: none;
     flex-wrap: nowrap;
     gap: 4px;

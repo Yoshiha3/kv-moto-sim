@@ -18,6 +18,7 @@ import {
   drawSeriesDot,
 } from '../chart-core.js';
 import { formatTime, formatDelta, escapeHtml, shortenLabel } from '../format.js';
+import { bindChartPointerInteraction } from '../scroll-lock.js';
 
 export const COMPARE_MARGINS = Object.freeze({ left: 54, right: 20, top: 24, bottom: 24 });
 const COMPACT_COMPARE_MARGINS = Object.freeze({ left: 42, right: 12, top: 24, bottom: 24 });
@@ -743,12 +744,10 @@ export function createCompareTab({ getParams, getSimResult, getSavedRuns, getAct
         updateChartsAndTooltip(cachedResolved);
       }
     };
-    const updateFromEvent = e => {
-      const canvas = e.target.closest('canvas[data-compare-metric]');
-      if (!canvas) return;
+    const updateFromCanvas = (clientX, canvas) => {
       const metricKey = canvas.dataset.compareMetric;
       const margins = getCompareMargins(getCanvasCssWidth(canvas));
-      const info = getHoverDistanceFromEvent(canvas, e.clientX, margins);
+      const info = getHoverDistanceFromEvent(canvas, clientX, margins);
       if (!info) {
         clearHover();
         return;
@@ -758,28 +757,10 @@ export function createCompareTab({ getParams, getSimResult, getSavedRuns, getAct
       updateChartsAndTooltip(cachedResolved, { ...info, metricKey });
     };
 
-    compareContainer.addEventListener('pointerdown', e => {
-      if (e.pointerType !== 'mouse') {
-        updateFromEvent(e);
-      }
-    });
-
-    compareContainer.addEventListener('pointermove', e => {
-      if (e.pointerType === 'mouse' || e.buttons > 0 || e.pressure > 0) {
-        updateFromEvent(e);
-      }
-    });
-
-    compareContainer.addEventListener('pointerleave', e => {
-      if (e.pointerType === 'mouse') {
-        clearHover();
-      }
-    });
-
-    document.addEventListener('pointerdown', e => {
-      if (hoverDistM !== null && !e.target.closest?.('#compare-charts-container canvas[data-compare-metric]')) {
-        clearHover();
-      }
+    bindChartPointerInteraction(compareContainer, {
+      resolveTarget: target => target?.closest?.('#compare-charts-container canvas[data-compare-metric]') || null,
+      onScrub: updateFromCanvas,
+      onClear: clearHover,
     });
   }
 

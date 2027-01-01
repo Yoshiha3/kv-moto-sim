@@ -16,6 +16,7 @@ import {
 } from '../chart-core.js';
 import { formatTime } from '../format.js';
 import { downloadCheckpointsCsv } from '../export.js';
+import { bindChartPointerInteraction } from '../scroll-lock.js';
 
 export const TELEMETRY_MARGINS = Object.freeze({ left: 44, right: 46, top: 24, bottom: 28 });
 const COMPACT_TELEMETRY_MARGINS = Object.freeze({ left: 32, right: 32, top: 24, bottom: 26 });
@@ -439,28 +440,10 @@ export function createProfileTab({ getSimResult, getActivePresetId }) {
       updateHoverVisuals(info);
     };
 
-    profileCanvas.addEventListener('pointerdown', e => {
-      if (e.pointerType !== 'mouse') {
-        updateFromClientX(e.clientX);
-      }
-    });
-
-    profileCanvas.addEventListener('pointermove', e => {
-      if (e.pointerType === 'mouse' || e.buttons > 0 || e.pressure > 0) {
-        updateFromClientX(e.clientX);
-      }
-    });
-
-    profileCanvas.addEventListener('pointerleave', e => {
-      if (e.pointerType === 'mouse') {
-        clearHover();
-      }
-    });
-
-    document.addEventListener('pointerdown', e => {
-      if (hoverDistM !== null && e.target !== profileCanvas) {
-        clearHover();
-      }
+    bindChartPointerInteraction(profileCanvas, {
+      resolveTarget: target => (target === profileCanvas ? profileCanvas : null),
+      onScrub: clientX => updateFromClientX(clientX),
+      onClear: clearHover,
     });
 
     document.getElementById('btn-export-cp-csv').addEventListener('click', () => {
