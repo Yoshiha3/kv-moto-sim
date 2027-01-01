@@ -6,6 +6,7 @@ import { ROAD_CONDITIONS, simulateRace } from '../physics.js';
 import { listPresets, getPresetById, normalizePresetParams } from '../presets.js';
 import {
   prepareCanvas,
+  getCanvasCssWidth,
   sampleTelemetryAtDistance,
   getHoverDistanceFromEvent,
   distanceToPlotX,
@@ -19,16 +20,22 @@ import {
 import { formatTime, formatDelta, escapeHtml, shortenLabel } from '../format.js';
 
 export const COMPARE_MARGINS = Object.freeze({ left: 54, right: 20, top: 24, bottom: 24 });
+const COMPACT_COMPARE_MARGINS = Object.freeze({ left: 42, right: 12, top: 24, bottom: 24 });
+
+export function getCompareMargins(width) {
+  return width < 520 ? COMPACT_COMPARE_MARGINS : COMPARE_MARGINS;
+}
+
 export const COMPARE_COLORS = Object.freeze(['#38bdf8', '#f59e0b', '#34d399', '#f472b6']);
 export const MAX_COMPARE_SERIES = 4;
 
 export const COMPARE_METRICS = Object.freeze([
-  { key: 'speedKmh', label: '速度', axisTitle: '速度 [km/h]', unit: 'km/h', decimals: 1, zeroFloor: true },
-  { key: 'currentA', label: '電流', axisTitle: '電流 [A]', unit: 'A', decimals: 2, zeroFloor: true },
-  { key: 'voltageV', label: '電圧', axisTitle: '端子電圧 [V]', unit: 'V', decimals: 2, zeroFloor: false },
-  { key: 'powerW', label: '電力', axisTitle: '消費電力 [W]', unit: 'W', decimals: 0, zeroFloor: true },
-  { key: 'lapAh', label: '周回消費Ah', axisTitle: '周回累積消費 [Ah]', unit: 'Ah', decimals: 3, zeroFloor: true },
-  { key: 'deltaTimeSec', label: 'タイム差 Δt', axisTitle: '基準比タイム差 Δt [秒]（−が先行 / ＋が遅れ）', unit: 's', decimals: 2, isDelta: true },
+  { key: 'speedKmh', label: '速度', axisTitle: '速度 [km/h]', compactTitle: '速度 [km/h]', unit: 'km/h', decimals: 1, zeroFloor: true },
+  { key: 'currentA', label: '電流', axisTitle: '電流 [A]', compactTitle: '電流 [A]', unit: 'A', decimals: 2, zeroFloor: true },
+  { key: 'voltageV', label: '電圧', axisTitle: '端子電圧 [V]', compactTitle: '電圧 [V]', unit: 'V', decimals: 2, zeroFloor: false },
+  { key: 'powerW', label: '電力', axisTitle: '消費電力 [W]', compactTitle: '電力 [W]', unit: 'W', decimals: 0, zeroFloor: true },
+  { key: 'lapAh', label: '周回消費Ah', axisTitle: '周回累積消費 [Ah]', compactTitle: '周回消費 [Ah]', unit: 'Ah', decimals: 3, zeroFloor: true },
+  { key: 'deltaTimeSec', label: 'タイム差 Δt', axisTitle: '基準比タイム差 Δt [秒]（−が先行 / ＋が遅れ）', compactTitle: 'タイム差 Δt [s] (−先行/+遅れ)', unit: 's', decimals: 2, isDelta: true },
 ]);
 
 const LAP_LABELS = ['1st', '2nd', '3rd'];
@@ -132,10 +139,12 @@ function formatMetricDiff(diff, metricDef) {
 
 export function drawCompareMetricChart(canvas, seriesList, metricDef, hoverDistM = null) {
   const { ctx, w, h } = prepareCanvas(canvas);
-  const mL = COMPARE_MARGINS.left;
-  const mR = COMPARE_MARGINS.right;
-  const mT = COMPARE_MARGINS.top;
-  const mB = COMPARE_MARGINS.bottom;
+  const compact = w < 520;
+  const margins = getCompareMargins(w);
+  const mL = margins.left;
+  const mR = margins.right;
+  const mT = margins.top;
+  const mB = margins.bottom;
   const plotW = w - mL - mR;
   const plotH = h - mT - mB;
 
@@ -152,9 +161,9 @@ export function drawCompareMetricChart(canvas, seriesList, metricDef, hoverDistM
   const baseItem = visibleSeries[0] || null;
 
   ctx.textAlign = 'left';
-  ctx.font = 'bold 11px system-ui, sans-serif';
+  ctx.font = compact ? 'bold 10.5px system-ui, sans-serif' : 'bold 11px system-ui, sans-serif';
   ctx.fillStyle = '#e2e8f0';
-  ctx.fillText(metricDef.axisTitle, mL, 15);
+  ctx.fillText(compact && metricDef.compactTitle ? metricDef.compactTitle : metricDef.axisTitle, mL, 15);
 
   if (!visibleSeries.length) return;
 
@@ -530,7 +539,8 @@ export function createCompareTab({ getParams, getSimResult, getSavedRuns, getAct
       <div class="chart-tooltip-grid">${rowsHtml}</div>
     `;
 
-    const pos = hoverInfo || distanceToPlotX(canvasEl, distM, COMPARE_MARGINS);
+    const margins = getCompareMargins(getCanvasCssWidth(canvasEl));
+    const pos = hoverInfo || distanceToPlotX(canvasEl, distM, margins);
     positionChartTooltip(tipEl, pos.plotX, pos.width);
   }
 
@@ -726,29 +736,49 @@ export function createCompareTab({ getParams, getSimResult, getSavedRuns, getAct
     });
 
     const compareContainer = document.getElementById('compare-charts-container');
-    compareContainer.addEventListener('mousemove', e => {
+    const clearHover = () => {
+      if (hoverDistM !== null) {
+        hoverDistM = null;
+        hoverMetricKey = null;
+        updateChartsAndTooltip(cachedResolved);
+      }
+    };
+    const updateFromEvent = e => {
       const canvas = e.target.closest('canvas[data-compare-metric]');
       if (!canvas) return;
       const metricKey = canvas.dataset.compareMetric;
-      const info = getHoverDistanceFromEvent(canvas, e.clientX, COMPARE_MARGINS);
+      const margins = getCompareMargins(getCanvasCssWidth(canvas));
+      const info = getHoverDistanceFromEvent(canvas, e.clientX, margins);
       if (!info) {
-        if (hoverDistM !== null) {
-          hoverDistM = null;
-          hoverMetricKey = null;
-          updateChartsAndTooltip(cachedResolved);
-        }
+        clearHover();
         return;
       }
       hoverDistM = info.distM;
       hoverMetricKey = metricKey;
       updateChartsAndTooltip(cachedResolved, { ...info, metricKey });
+    };
+
+    compareContainer.addEventListener('pointerdown', e => {
+      if (e.pointerType !== 'mouse') {
+        updateFromEvent(e);
+      }
     });
 
-    compareContainer.addEventListener('mouseleave', () => {
-      if (hoverDistM !== null) {
-        hoverDistM = null;
-        hoverMetricKey = null;
-        updateChartsAndTooltip(cachedResolved);
+    compareContainer.addEventListener('pointermove', e => {
+      if (e.pointerType === 'mouse' || e.buttons > 0 || e.pressure > 0) {
+        updateFromEvent(e);
+      }
+    });
+
+    compareContainer.addEventListener('pointerleave', e => {
+      if (e.pointerType === 'mouse') {
+        clearHover();
+      }
+    });
+
+    document.addEventListener('pointerdown', e => {
+      if (hoverDistM !== null && !e.target.closest?.('#compare-charts-container canvas[data-compare-metric]')) {
+        clearHover();
       }
     });
   }

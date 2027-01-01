@@ -45,8 +45,9 @@ export function drawWeightSweepChart(canvas, sweep, officialTotalSec = null) {
   const pts = sweep?.points || [];
   if (!pts.length) return;
 
-  const mL = 56;
-  const mR = 24;
+  const compact = w < 520;
+  const mL = compact ? 44 : 56;
+  const mR = compact ? 14 : 24;
   const mT = 26;
   const mB = 34;
   const plotW = w - mL - mR;
@@ -61,9 +62,14 @@ export function drawWeightSweepChart(canvas, sweep, officialTotalSec = null) {
   if (officialTotalSec) finSecs.push(officialTotalSec);
   if (!finSecs.length) {
     ctx.fillStyle = '#fca5a5';
-    ctx.font = '13px system-ui, sans-serif';
+    ctx.font = compact ? '11.5px system-ui, sans-serif' : '13px system-ui, sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('この条件範囲では完走する重量がありません（目標Ahまたは電池条件を調整してください）', w / 2, h / 2);
+    if (compact) {
+      ctx.fillText('この条件範囲では完走する重量がありません', w / 2, h / 2 - 8);
+      ctx.fillText('（目標Ahまたは電池条件を調整してください）', w / 2, h / 2 + 12);
+    } else {
+      ctx.fillText('この条件範囲では完走する重量がありません（目標Ahまたは電池条件を調整してください）', w / 2, h / 2);
+    }
     return;
   }
 
@@ -148,17 +154,22 @@ export function drawWeightSweepChart(canvas, sweep, officialTotalSec = null) {
       ctx.stroke();
     }
 
-    if (i % 2 === 0 || p.deltaKg === 0) {
+    const labelStep = compact ? 3 : 2;
+    if (i % labelStep === 0 || p.deltaKg === 0) {
       ctx.fillStyle = p.deltaKg === 0 ? '#fde68a' : '#94a3b8';
       ctx.textAlign = 'center';
-      ctx.fillText(`${p.totalMassKg}kg`, x, h - 10);
+      ctx.fillText(compact ? `${p.totalMassKg}` : `${p.totalMassKg}kg`, x, h - 10);
     }
   }
 
   ctx.fillStyle = '#cbd5e1';
   ctx.textAlign = 'left';
   const sensText = sweep.secPerKg !== null ? `1kgあたり約 ${sweep.secPerKg} 秒` : '感度算出不可';
-  ctx.fillText(`総重量 [kg] vs 3アタック合計タイム  (${sensText})`, mL, 15);
+  ctx.fillText(
+    compact ? `総重量[kg] vs 合計 (${sensText})` : `総重量 [kg] vs 3アタック合計タイム  (${sensText})`,
+    mL,
+    15
+  );
 }
 
 export function createWeightTab({ getParams, getOfficialResult }) {

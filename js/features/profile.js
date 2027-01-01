@@ -3,6 +3,7 @@
 import { COURSE_POINTS, CHECKPOINTS, MAP_BOUNDS } from '../course-data.js';
 import {
   prepareCanvas,
+  getCanvasCssWidth,
   sampleTelemetryAtDistance,
   getHoverDistanceFromEvent,
   distanceToPlotX,
@@ -17,6 +18,11 @@ import { formatTime } from '../format.js';
 import { downloadCheckpointsCsv } from '../export.js';
 
 export const TELEMETRY_MARGINS = Object.freeze({ left: 44, right: 46, top: 24, bottom: 28 });
+const COMPACT_TELEMETRY_MARGINS = Object.freeze({ left: 32, right: 32, top: 24, bottom: 26 });
+
+export function getTelemetryMargins(width) {
+  return width < 520 ? COMPACT_TELEMETRY_MARGINS : TELEMETRY_MARGINS;
+}
 
 const LAP_LABELS = ['1st', '2nd', '3rd'];
 
@@ -40,9 +46,10 @@ function heatColor(t) {
 // 2D Suzuka Circuit Map colored by speed or current
 export function drawTrackMap(canvas, attack, metric = 'speedKmh', hoverDistM = null) {
   const { ctx, w, h } = prepareCanvas(canvas);
-  const padX = 28;
-  const padTop = 24;
-  const padBot = 34;
+  const compact = w < 520;
+  const padX = compact ? 14 : 28;
+  const padTop = compact ? 24 : 24;
+  const padBot = compact ? 34 : 34;
   const availW = w - padX * 2;
   const availH = h - padTop - padBot;
 
@@ -118,10 +125,10 @@ export function drawTrackMap(canvas, attack, metric = 'speedKmh', hoverDistM = n
     ctx.stroke();
 
     ctx.fillStyle = '#67e8f9';
-    ctx.font = 'bold 10px system-ui, sans-serif';
+    ctx.font = compact ? 'bold 9px system-ui, sans-serif' : 'bold 10px system-ui, sans-serif';
     ctx.textAlign = 'center';
-    const yOff = cp.short === '8' || cp.short === '14' ? 15 : -10;
-    ctx.fillText(cp.short === '18' ? 'START/18' : cp.short, cx, cy + yOff);
+    const yOff = cp.short === '8' || cp.short === '14' ? 14 : -9;
+    ctx.fillText(cp.short === '18' ? (compact ? 'S/18' : 'START/18') : cp.short, cx, cy + yOff);
   }
 
   if (hoverDistM !== null && hoverDistM !== undefined) {
@@ -166,9 +173,9 @@ export function drawTrackMap(canvas, attack, metric = 'speedKmh', hoverDistM = n
     }
   }
 
-  const barW = Math.min(180, w * 0.42);
-  const barX = w - padX - barW;
-  const barY = h - 18;
+  const barW = compact ? Math.min(180, Math.max(110, w - padX * 2)) : Math.min(180, w * 0.42);
+  const barX = compact ? w - padX - barW : w - padX - barW;
+  const barY = h - 16;
   const grad = ctx.createLinearGradient(barX, 0, barX + barW, 0);
   grad.addColorStop(0, heatColor(0));
   grad.addColorStop(0.5, heatColor(0.5));
@@ -177,7 +184,7 @@ export function drawTrackMap(canvas, attack, metric = 'speedKmh', hoverDistM = n
   ctx.fillRect(barX, barY, barW, 7);
 
   ctx.fillStyle = '#94a3b8';
-  ctx.font = '10px system-ui, sans-serif';
+  ctx.font = compact ? '9.5px system-ui, sans-serif' : '10px system-ui, sans-serif';
   const unit = metric === 'speedKmh' ? 'km/h' : 'A';
   ctx.textAlign = 'left';
   ctx.fillText(`${minVal.toFixed(0)} ${unit}`, barX, barY - 3);
@@ -185,17 +192,23 @@ export function drawTrackMap(canvas, attack, metric = 'speedKmh', hoverDistM = n
   ctx.fillText(`${maxVal.toFixed(1)} ${unit}`, barX + barW, barY - 3);
   ctx.textAlign = 'left';
   ctx.fillStyle = '#cbd5e1';
-  ctx.fillText('鈴鹿フルコース 5,807m（水色点: 計測地点 4,7,8,11,14,15,17,18）', padX, h - 10);
+  if (compact) {
+    ctx.fillText('鈴鹿 5,807m（水色点: 計測地点）', padX, 14);
+  } else {
+    ctx.fillText('鈴鹿フルコース 5,807m（水色点: 計測地点 4,7,8,11,14,15,17,18）', padX, h - 10);
+  }
   ctx.restore();
 }
 
 // Distance-based telemetry chart: elevation background + speed + current + hover crosshair
 export function drawTelemetryChart(canvas, attack, hoverDistM = null) {
   const { ctx, w, h } = prepareCanvas(canvas);
-  const mL = TELEMETRY_MARGINS.left;
-  const mR = TELEMETRY_MARGINS.right;
-  const mT = TELEMETRY_MARGINS.top;
-  const mB = TELEMETRY_MARGINS.bottom;
+  const compact = w < 520;
+  const margins = getTelemetryMargins(w);
+  const mL = margins.left;
+  const mR = margins.right;
+  const mT = margins.top;
+  const mB = margins.bottom;
   const plotW = w - mL - mR;
   const plotH = h - mT - mB;
 
@@ -238,11 +251,19 @@ export function drawTelemetryChart(canvas, attack, hoverDistM = null) {
 
   ctx.textAlign = 'left';
   ctx.fillStyle = '#38bdf8';
-  ctx.fillText('速度 [km/h]', mL, 14);
-  ctx.fillStyle = '#f59e0b';
-  ctx.fillText('電流 [A]', mL + 78, 14);
-  ctx.fillStyle = '#94a3b8';
-  ctx.fillText('背景: 標高 (18〜58m)', mL + 136, 14);
+  if (compact) {
+    ctx.fillText('速度[km/h]', mL, 14);
+    ctx.fillStyle = '#f59e0b';
+    ctx.fillText('電流[A]', mL + 66, 14);
+    ctx.fillStyle = '#94a3b8';
+    ctx.fillText('標高(背景)', mL + 114, 14);
+  } else {
+    ctx.fillText('速度 [km/h]', mL, 14);
+    ctx.fillStyle = '#f59e0b';
+    ctx.fillText('電流 [A]', mL + 78, 14);
+    ctx.fillStyle = '#94a3b8';
+    ctx.fillText('背景: 標高 (18〜58m)', mL + 136, 14);
+  }
 
   // Current line
   ctx.beginPath();
@@ -333,7 +354,8 @@ export function createProfileTab({ getSimResult, getActivePresetId }) {
       `;
     }
 
-    const pos = hoverInfo || distanceToPlotX(telCanvas, distM, TELEMETRY_MARGINS);
+    const margins = getTelemetryMargins(getCanvasCssWidth(telCanvas));
+    const pos = hoverInfo || distanceToPlotX(telCanvas, distM, margins);
     positionChartTooltip(tooltip, pos.plotX, pos.width);
   }
 
@@ -400,23 +422,44 @@ export function createProfileTab({ getSimResult, getActivePresetId }) {
     });
 
     const profileCanvas = document.getElementById('canvas-telemetry');
-    profileCanvas.addEventListener('mousemove', e => {
-      const info = getHoverDistanceFromEvent(profileCanvas, e.clientX, TELEMETRY_MARGINS);
+    const clearHover = () => {
+      if (hoverDistM !== null) {
+        hoverDistM = null;
+        updateHoverVisuals();
+      }
+    };
+    const updateFromClientX = clientX => {
+      const margins = getTelemetryMargins(getCanvasCssWidth(profileCanvas));
+      const info = getHoverDistanceFromEvent(profileCanvas, clientX, margins);
       if (!info) {
-        if (hoverDistM !== null) {
-          hoverDistM = null;
-          updateHoverVisuals();
-        }
+        clearHover();
         return;
       }
       hoverDistM = info.distM;
       updateHoverVisuals(info);
+    };
+
+    profileCanvas.addEventListener('pointerdown', e => {
+      if (e.pointerType !== 'mouse') {
+        updateFromClientX(e.clientX);
+      }
     });
 
-    profileCanvas.addEventListener('mouseleave', () => {
-      if (hoverDistM !== null) {
-        hoverDistM = null;
-        updateHoverVisuals();
+    profileCanvas.addEventListener('pointermove', e => {
+      if (e.pointerType === 'mouse' || e.buttons > 0 || e.pressure > 0) {
+        updateFromClientX(e.clientX);
+      }
+    });
+
+    profileCanvas.addEventListener('pointerleave', e => {
+      if (e.pointerType === 'mouse') {
+        clearHover();
+      }
+    });
+
+    document.addEventListener('pointerdown', e => {
+      if (hoverDistM !== null && e.target !== profileCanvas) {
+        clearHover();
       }
     });
 

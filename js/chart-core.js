@@ -86,6 +86,11 @@ export function distanceToPlotX(canvas, distM, margins) {
   };
 }
 
+export function getCanvasCssWidth(canvas) {
+  const rect = canvas.getBoundingClientRect();
+  return Math.max(240, Math.round(rect.width || canvas.clientWidth || 640));
+}
+
 export function positionChartTooltip(tooltipEl, plotX, containerWidth) {
   tooltipEl.hidden = false;
   const tipW = tooltipEl.offsetWidth || 210;
@@ -94,7 +99,8 @@ export function positionChartTooltip(tooltipEl, plotX, containerWidth) {
   if (left + tipW > containerWidth - margin) {
     left = plotX - tipW - 14;
   }
-  left = Math.max(margin, Math.min(containerWidth - tipW - margin, left));
+  const maxLeft = Math.max(margin, containerWidth - tipW - margin);
+  left = Math.max(margin, Math.min(maxLeft, left));
   tooltipEl.style.left = `${Math.round(left)}px`;
 }
 
@@ -104,9 +110,10 @@ export function createDistanceXScale(mL, plotW) {
 
 export function drawDistanceGrid(ctx, { h, mL, mT, plotW, plotH, labelBottomOffset = 8 }) {
   const xOf = createDistanceXScale(mL, plotW);
+  const compact = plotW < 340;
   ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
   ctx.lineWidth = 1;
-  ctx.font = '10px system-ui, sans-serif';
+  ctx.font = compact ? '9.5px system-ui, sans-serif' : '10px system-ui, sans-serif';
   ctx.textAlign = 'center';
   for (let km = 0; km <= 5; km++) {
     const x = xOf(km * 1000);
@@ -115,10 +122,11 @@ export function drawDistanceGrid(ctx, { h, mL, mT, plotW, plotH, labelBottomOffs
     ctx.lineTo(x, mT + plotH);
     ctx.stroke();
     ctx.fillStyle = '#94a3b8';
-    ctx.fillText(`${km}km`, x, h - labelBottomOffset);
+    const label = compact ? (km === 0 ? '0' : `${km}k`) : `${km}km`;
+    ctx.fillText(label, x, h - labelBottomOffset);
   }
   ctx.fillStyle = '#94a3b8';
-  ctx.fillText('5.8km', xOf(COURSE_LENGTH_M), h - labelBottomOffset);
+  ctx.fillText(compact ? '5.8k' : '5.8km', xOf(COURSE_LENGTH_M), h - labelBottomOffset);
   return xOf;
 }
 
