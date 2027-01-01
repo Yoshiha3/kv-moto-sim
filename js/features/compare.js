@@ -1,9 +1,11 @@
 // Feature module: Multi-series synchronized graph comparison tab.
-// Self-contained: owns value-based simulation cache, metric charts, hover sync, and summary table.
+// Supports arbitrary mixing of live simulation, presets, saved simulation runs,
+// and measured checkpoint datasets across any attack lap.
 
-import { COURSE_LENGTH_M } from '../course-data.js';
-import { ROAD_CONDITIONS, simulateRace } from '../physics.js';
+import { COURSE_LENGTH_M, SECTORS } from '../course-data.js';
+import { simulateRace } from '../physics.js';
 import { listPresets, getPresetById, normalizePresetParams } from '../presets.js';
+import { adaptSimRun, adaptMeasuredRun } from '../run-adapter.js';
 import {
   prepareCanvas,
   getChartTheme,
@@ -15,10 +17,11 @@ import {
   drawDistanceGrid,
   drawElevationBackground,
   drawCheckpointLines,
+  drawSectorLines,
   drawHoverCrosshair,
   drawSeriesDot,
 } from '../chart-core.js';
-import { formatTime, formatDelta, escapeHtml, shortenLabel } from '../format.js';
+import { formatTime, formatDelta, formatSectorTime, escapeHtml, shortenLabel } from '../format.js';
 import { bindChartPointerInteraction } from '../scroll-lock.js';
 
 export const COMPARE_MARGINS = Object.freeze({ left: 54, right: 20, top: 24, bottom: 24 });
@@ -33,14 +36,19 @@ export const MAX_COMPARE_SERIES = 4;
 
 export const COMPARE_METRICS = Object.freeze([
   { key: 'speedKmh', label: '速度', axisTitle: '速度 [km/h]', compactTitle: '速度 [km/h]', unit: 'km/h', decimals: 1, zeroFloor: true },
+  { key: 'lapAh', label: '周回消費Ah', axisTitle: '周回累積消費 [Ah]', compactTitle: '周回消費 [Ah]', unit: 'Ah', decimals: 3, zeroFloor: true },
+  { key: 'segAhRate', label: '区間消費率', axisTitle: '区間消費率 [Ah/km]', compactTitle: '消費率 [Ah/km]', unit: 'Ah/km', decimals: 3, zeroFloor: true },
+  { key: 'deltaTimeSec', label: 'タイム差 Δt', axisTitle: '基準比タイム差 Δt [秒]（−が先行 / ＋が遅れ）', compactTitle: 'タイム差 Δt [s] (−先行/+遅れ)', unit: 's', decimals: 2, isDelta: true },
   { key: 'currentA', label: '電流', axisTitle: '電流 [A]', compactTitle: '電流 [A]', unit: 'A', decimals: 2, zeroFloor: true },
   { key: 'voltageV', label: '電圧', axisTitle: '端子電圧 [V]', compactTitle: '電圧 [V]', unit: 'V', decimals: 2, zeroFloor: false },
   { key: 'powerW', label: '電力', axisTitle: '消費電力 [W]', compactTitle: '電力 [W]', unit: 'W', decimals: 0, zeroFloor: true },
-  { key: 'lapAh', label: '周回消費Ah', axisTitle: '周回累積消費 [Ah]', compactTitle: '周回消費 [Ah]', unit: 'Ah', decimals: 3, zeroFloor: true },
-  { key: 'deltaTimeSec', label: 'タイム差 Δt', axisTitle: '基準比タイム差 Δt [秒]（−が先行 / ＋が遅れ）', compactTitle: 'タイム差 Δt [s] (−先行/+遅れ)', unit: 's', decimals: 2, isDelta: true },
 ]);
 
 const LAP_LABELS = ['1st', '2nd', '3rd'];
+
+function isFiniteNum(v) {
+  return v !== null && v !== undefined && Number.isFinite(v);
+}
 
 // Uniform distance grid (every 50m + exact finish) for aligned delta-time plotting
 const COMPARE_SAMPLE_DISTANCES = (() => {
@@ -51,8 +59,7 @@ const COMPARE_SAMPLE_DISTANCES = (() => {
 })();
 
 // Bounded LRU-style cache keyed by normalized params value.
-// Eliminates cross-feature cache invalidation calls when presets or saved runs change.
-export function createValueSimCache(maxEntries = 16, runner = p => simulateRace(p, { recordTelemetry: true })) {
+export function createValueSimCache(maxEntries = 16, runner = p => adaptSimRun(simulateRace(p, { recordTelemetry: true }))) {
   const map = new Map();
   return {
     get(params) {
@@ -85,7 +92,14 @@ function buildMetricPoints(seriesItem, baseItem, metricDef) {
   if (tel.length < 2) return [];
 
   if (!metricDef.isDelta) {
-    return tel.map(pt => ({ d: pt.d, v: pt[metricDef.key] ?? 0 }));
+    const pts = [];
+    for (const pt of tel) {
+      const v = pt[metricDef.key];
+      if (isFiniteNum(v)) {
+        pts.push({ d: pt.d, v });
+      }
+    }
+    return pts;
   }
 
   const baseTel = baseItem?.attack?.telemetry || [];
@@ -94,7 +108,7 @@ function buildMetricPoints(seriesItem, baseItem, metricDef) {
   for (const d of COMPARE_SAMPLE_DISTANCES) {
     const pBase = sampleTelemetryAtDistance(baseTel, d);
     const pCur = sampleTelemetryAtDistance(tel, d);
-    if (!pBase || !pCur) break;
+    if (!pBase || !pCur || !isFiniteNum(pBase.t) || !isFiniteNum(pCur.t)) continue;
     pts.push({ d, v: +(pCur.t - pBase.t).toFixed(3) });
   }
   return pts;
@@ -119,7 +133,7 @@ function formatAxisTick(v, metricDef) {
     const digits = Math.abs(v) < 10 && !Number.isInteger(v) ? 1 : 0;
     return `${sign}${v.toFixed(digits)}s`;
   }
-  if (metricDef.key === 'lapAh') return v.toFixed(2);
+  if (metricDef.key === 'lapAh' || metricDef.key === 'segAhRate') return v.toFixed(2);
   if (metricDef.key === 'voltageV') return v.toFixed(1);
   if (metricDef.key === 'currentA') return Math.abs(v) < 10 && !Number.isInteger(v) ? v.toFixed(1) : v.toFixed(0);
   return String(Math.round(v));
@@ -180,7 +194,24 @@ export function drawCompareMetricChart(canvas, seriesList, metricDef, hoverDistM
   for (const sp of seriesPoints) {
     for (const pt of sp.points) allVals.push(pt.v);
   }
-  if (!allVals.length) return;
+  if (!allVals.length) {
+    drawSectorLines(ctx, { xOf, mT, plotH, theme });
+    drawCheckpointLines(ctx, {
+      xOf,
+      mT,
+      plotH,
+      theme,
+      strokeStyle: theme.compareCheckpointStroke,
+      textStyle: theme.compareCheckpointText,
+      font: 'bold 9px system-ui, sans-serif',
+      labelOffsetY: 10,
+    });
+    ctx.fillStyle = theme.axisText;
+    ctx.font = compact ? '10.5px system-ui, sans-serif' : '11.5px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('選択中の系列にはこの指標のデータがありません', mL + plotW / 2, mT + plotH / 2);
+    return;
+  }
 
   let minV = Math.min(...allVals);
   let maxV = Math.max(...allVals);
@@ -193,7 +224,8 @@ export function drawCompareMetricChart(canvas, seriesList, metricDef, hoverDistM
     maxV = bound;
   } else if (metricDef.zeroFloor) {
     minV = 0;
-    const rawMax = Math.max(maxV, metricDef.key === 'lapAh' ? 0.2 : 5);
+    const floorMax = metricDef.key === 'lapAh' || metricDef.key === 'segAhRate' ? 0.2 : 5;
+    const rawMax = Math.max(maxV, floorMax);
     const step = niceStep(rawMax, 4);
     maxV = Math.ceil((rawMax * 1.05) / step) * step;
   } else {
@@ -240,6 +272,7 @@ export function drawCompareMetricChart(canvas, seriesList, metricDef, hoverDistM
     ctx.restore();
   }
 
+  drawSectorLines(ctx, { xOf, mT, plotH, theme });
   drawCheckpointLines(ctx, {
     xOf,
     mT,
@@ -254,19 +287,44 @@ export function drawCompareMetricChart(canvas, seriesList, metricDef, hoverDistM
   // Draw series lines (reverse order so Base series stays cleanly visible on top)
   for (let i = seriesPoints.length - 1; i >= 0; i--) {
     const { item, points } = seriesPoints[i];
-    if (points.length < 2) continue;
-    ctx.beginPath();
-    points.forEach((pt, idx) => {
-      const x = xOf(pt.d);
-      const y = yOf(pt.v);
-      if (idx === 0) ctx.moveTo(x, y);
-      else ctx.lineTo(x, y);
-    });
-    ctx.strokeStyle = item.color;
-    ctx.lineWidth = i === 0 ? 2.2 : 1.9;
-    ctx.stroke();
+    const isMeasured = item.attack?.kind === 'measured';
+    if (points.length >= 2) {
+      ctx.save();
+      if (isMeasured) ctx.setLineDash([5, 3]);
+      ctx.beginPath();
+      points.forEach((pt, idx) => {
+        const x = xOf(pt.d);
+        const y = yOf(pt.v);
+        if (idx === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      });
+      ctx.strokeStyle = item.color;
+      ctx.lineWidth = i === 0 ? 2.2 : 1.9;
+      ctx.stroke();
+      ctx.restore();
+    }
 
-    if (!item.attack.finished) {
+    // Draw observed checkpoint / sector dots for measured series
+    if (isMeasured && item.attack.observedPoints) {
+      if (metricDef.isDelta) {
+        const baseTel = baseItem?.attack?.telemetry || [];
+        for (const kp of item.attack.observedPoints.t || []) {
+          const pBase = sampleTelemetryAtDistance(baseTel, kp.d);
+          if (pBase && isFiniteNum(pBase.t)) {
+            drawSeriesDot(ctx, xOf(kp.d), yOf(kp.v - pBase.t), 3.8, item.color, theme.dotStroke);
+          }
+        }
+      } else {
+        const obs = item.attack.observedPoints[metricDef.key];
+        if (Array.isArray(obs)) {
+          for (const kp of obs) {
+            drawSeriesDot(ctx, xOf(kp.d), yOf(kp.v), 3.8, item.color, theme.dotStroke);
+          }
+        }
+      }
+    }
+
+    if (item.attack.finished === false && points.length > 0) {
       const lastPt = points[points.length - 1];
       drawSeriesDot(ctx, xOf(lastPt.d), yOf(lastPt.v), 4, theme.dangerColor, theme.dotStroke);
     }
@@ -281,17 +339,25 @@ export function drawCompareMetricChart(canvas, seriesList, metricDef, hoverDistM
       if (!pt) continue;
       let val;
       if (metricDef.isDelta) {
-        if (!basePt) continue;
+        if (!basePt || !isFiniteNum(basePt.t) || !isFiniteNum(pt.t)) continue;
         val = pt.t - basePt.t;
       } else {
         val = pt[metricDef.key];
       }
+      if (!isFiniteNum(val)) continue;
       drawSeriesDot(ctx, hx, yOf(val), 4.2, s.color, theme.dotStroke);
     }
   }
 }
 
-export function createCompareTab({ getParams, getSimResult, getSavedRuns, getActiveLap }) {
+export function createCompareTab({
+  getParams,
+  getVisualSimRun,
+  getSimResult,
+  getSavedRuns,
+  getMeasuredRuns = () => [],
+  getActiveLap,
+}) {
   const simCache = createValueSimCache(16);
   let series = [
     { uid: 'cmp_1', source: 'current', lap: 0, visible: true },
@@ -306,12 +372,28 @@ export function createCompareTab({ getParams, getSimResult, getSavedRuns, getAct
 
   function resolveSource(sourceKey) {
     if (sourceKey === 'current') {
+      const visualRun = getVisualSimRun
+        ? getVisualSimRun()
+        : adaptSimRun(getSimResult?.(), { id: 'current', name: '現在の設定' });
       return {
         sourceKey: 'current',
+        kind: 'sim',
         label: '現在の設定',
         shortLabel: '現在',
-        params: getParams(),
-        simResult: getSimResult(),
+        visualRun,
+      };
+    }
+    if (sourceKey.startsWith('measured:')) {
+      const id = sourceKey.slice('measured:'.length);
+      const raw = getMeasuredRuns().find(r => r.id === id);
+      if (!raw) return null;
+      const visualRun = adaptMeasuredRun(raw);
+      return {
+        sourceKey,
+        kind: 'measured',
+        label: raw.name,
+        shortLabel: shortenLabel(raw.name, 16),
+        visualRun,
       };
     }
     if (sourceKey.startsWith('preset:')) {
@@ -320,10 +402,10 @@ export function createCompareTab({ getParams, getSimResult, getSavedRuns, getAct
       if (!preset) return null;
       return {
         sourceKey,
+        kind: 'sim',
         label: preset.name,
         shortLabel: shortenLabel(preset.name.replace('近大高専', ''), 18),
-        params: preset.params,
-        simResult: simCache.get(preset.params),
+        visualRun: simCache.get(preset.params),
       };
     }
     if (sourceKey.startsWith('saved:')) {
@@ -333,10 +415,10 @@ export function createCompareTab({ getParams, getSimResult, getSavedRuns, getAct
       const params = normalizePresetParams(run.params, run.params?.presetId);
       return {
         sourceKey,
+        kind: 'sim',
         label: run.name,
         shortLabel: shortenLabel(run.name, 18),
-        params,
-        simResult: simCache.get(params),
+        visualRun: simCache.get(params),
       };
     }
     return null;
@@ -352,21 +434,21 @@ export function createCompareTab({ getParams, getSimResult, getSavedRuns, getAct
     return series
       .map((s, idx) => {
         const resolved = resolveSource(s.source);
-        if (!resolved || !resolved.simResult) return null;
+        if (!resolved || !resolved.visualRun) return null;
         const lapIdx = Math.max(0, Math.min(2, Number(s.lap) || 0));
-        const attack = resolved.simResult.attacks[lapIdx] || resolved.simResult.attacks[0];
+        const attack = resolved.visualRun.attacks[lapIdx] || resolved.visualRun.attacks[0];
         return {
           uid: s.uid,
           index: idx,
           source: s.source,
+          kind: resolved.kind,
           lap: lapIdx,
           lapLabel: LAP_LABELS[lapIdx],
           visible: s.visible,
           color: palette[idx % palette.length],
           label: resolved.label,
           shortLabel: resolved.shortLabel,
-          params: resolved.params,
-          simResult: resolved.simResult,
+          visualRun: resolved.visualRun,
           attack,
         };
       })
@@ -376,13 +458,22 @@ export function createCompareTab({ getParams, getSimResult, getSavedRuns, getAct
   function buildSourceOptionsHtml(selectedValue) {
     const { defaults, custom } = listPresets();
     const savedRuns = getSavedRuns();
+    const measuredRuns = getMeasuredRuns();
     const makeOpt = (value, text) =>
       `<option value="${escapeHtml(value)}"${value === selectedValue ? ' selected' : ''}>${escapeHtml(text)}</option>`;
 
-    const groups = [
-      `<optgroup label="リアルタイム">${makeOpt('current', '現在の設定（左パネル連動）')}</optgroup>`,
-      `<optgroup label="デフォルトプリセット">${defaults.map(p => makeOpt(`preset:${p.id}`, p.name)).join('')}</optgroup>`,
-    ];
+    const groups = [];
+    if (measuredRuns.length) {
+      groups.push(
+        `<optgroup label="実測データ">${measuredRuns
+          .map(r => makeOpt(`measured:${r.id}`, `[実測] ${r.name}`))
+          .join('')}</optgroup>`
+      );
+    }
+    groups.push(
+      `<optgroup label="リアルタイム（シミュ）">${makeOpt('current', '現在の設定（左パネル連動）')}</optgroup>`,
+      `<optgroup label="デフォルトプリセット">${defaults.map(p => makeOpt(`preset:${p.id}`, p.name)).join('')}</optgroup>`
+    );
     if (custom.length) {
       groups.push(
         `<optgroup label="カスタムプリセット">${custom.map(p => makeOpt(`preset:${p.id}`, p.name)).join('')}</optgroup>`
@@ -390,7 +481,7 @@ export function createCompareTab({ getParams, getSimResult, getSavedRuns, getAct
     }
     if (savedRuns.length) {
       groups.push(
-        `<optgroup label="保存済み結果">${savedRuns
+        `<optgroup label="保存済みシミュ結果">${savedRuns
           .map(r => makeOpt(`saved:${r.id}`, `${r.name} (${r.summary.totalMassKg}kg)`))
           .join('')}</optgroup>`
       );
@@ -400,6 +491,7 @@ export function createCompareTab({ getParams, getSimResult, getSavedRuns, getAct
 
   function renderSeriesControls() {
     const listEl = document.getElementById('compare-series-list');
+    if (!listEl) return;
     const canDelete = series.length > 1;
     const palette = getChartTheme().compareColors;
 
@@ -430,18 +522,22 @@ export function createCompareTab({ getParams, getSimResult, getSavedRuns, getAct
       })
       .join('');
 
-    document.getElementById('btn-compare-add').disabled = series.length >= MAX_COMPARE_SERIES;
+    const addBtn = document.getElementById('btn-compare-add');
+    if (addBtn) addBtn.disabled = series.length >= MAX_COMPARE_SERIES;
   }
 
   function renderMetricChips() {
+    const chipsEl = document.getElementById('compare-metric-chips');
+    if (!chipsEl) return;
     const activeSet = new Set(metrics);
-    document.getElementById('compare-metric-chips').innerHTML = COMPARE_METRICS.map(
+    chipsEl.innerHTML = COMPARE_METRICS.map(
       m => `<button type="button" class="chip${activeSet.has(m.key) ? ' active' : ''}" data-cmp-metric="${m.key}">${m.label}</button>`
     ).join('');
   }
 
   function ensureChartStages(activeMetrics, hasVisibleSeries) {
     const container = document.getElementById('compare-charts-container');
+    if (!container) return;
     const sig = hasVisibleSeries ? activeMetrics.map(m => m.key).join('|') : '__empty__';
 
     container.classList.toggle('count-1', activeMetrics.length === 1);
@@ -482,6 +578,7 @@ export function createCompareTab({ getParams, getSimResult, getSavedRuns, getAct
     const distM = hoverInfo ? hoverInfo.distM : hoverDistM;
     const activeHoverKey = hoverInfo ? hoverInfo.metricKey : hoverMetricKey;
     const container = document.getElementById('compare-charts-container');
+    if (!container) return;
 
     for (const m of activeMetrics) {
       const canvas = container.querySelector(`canvas[data-compare-metric="${m.key}"]`);
@@ -512,13 +609,17 @@ export function createCompareTab({ getParams, getSimResult, getSavedRuns, getAct
 
     const rowsHtml = sampled
       .map(({ item, pt }, idx) => {
-        const labelHtml = `<span class="chart-tooltip-label"><span class="tooltip-dot" style="background:${item.color};"></span>${escapeHtml(item.shortLabel)} (${item.lapLabel})</span>`;
+        const tag = item.kind === 'measured' ? '[実測] ' : '';
+        const labelHtml = `<span class="chart-tooltip-label"><span class="tooltip-dot" style="background:${item.color};"></span>${tag}${escapeHtml(item.shortLabel)} (${item.lapLabel})</span>`;
         if (!pt) {
-          return `${labelHtml}<span class="chart-tooltip-val text-danger">未到達</span>`;
+          return `${labelHtml}<span class="chart-tooltip-val text-danger">${item.attack.finished ? 'データなし' : '未到達'}</span>`;
         }
 
         if (hoveredMetric.isDelta) {
-          if (!basePt) {
+          if (!isFiniteNum(pt.t)) {
+            return `${labelHtml}<span class="chart-tooltip-val text-muted">時刻なし</span>`;
+          }
+          if (!basePt || !isFiniteNum(basePt.t)) {
             return `${labelHtml}<span class="chart-tooltip-val">${formatTime(pt.t)}</span>`;
           }
           const dt = pt.t - basePt.t;
@@ -529,8 +630,11 @@ export function createCompareTab({ getParams, getSimResult, getSavedRuns, getAct
         }
 
         const val = pt[hoveredMetric.key];
+        if (!isFiniteNum(val)) {
+          return `${labelHtml}<span class="chart-tooltip-val text-muted">---</span>`;
+        }
         let diffSuffix = '';
-        if (idx > 0 && basePt) {
+        if (idx > 0 && basePt && isFiniteNum(basePt[hoveredMetric.key])) {
           const diff = val - basePt[hoveredMetric.key];
           diffSuffix = ` <span class="text-muted-normal">(${formatMetricDiff(diff, hoveredMetric)})</span>`;
         }
@@ -553,6 +657,7 @@ export function createCompareTab({ getParams, getSimResult, getSavedRuns, getAct
 
   function renderSummaryTable(resolvedSeries) {
     const tbody = document.getElementById('tbody-compare-summary');
+    if (!tbody) return;
     const visible = resolvedSeries.filter(s => s.visible);
     if (!visible.length) {
       tbody.innerHTML =
@@ -564,26 +669,86 @@ export function createCompareTab({ getParams, getSimResult, getSavedRuns, getAct
     tbody.innerHTML = visible
       .map((s, idx) => {
         const a = s.attack;
-        const p = s.params;
-        const roadLabel = (ROAD_CONDITIONS[p.roadCondition] || ROAD_CONDITIONS.dry).label;
-        const driveText = p.driveType === 'gear' ? `${p.wheelTeeth}:${p.motorTeeth}T` : 'DD';
-        const condText = `${s.simResult.totalMassKg}kg / ${driveText} / ${p.ambientTempC}℃・${roadLabel}`;
+        const vr = s.visualRun;
+        const kindBadge = s.kind === 'measured'
+          ? '<span class="pill pill-compact pill-measured">実測</span>'
+          : '<span class="pill pill-compact">シミュ</span>';
 
-        let timeHtml = a.finished ? `<strong>${formatTime(a.timeSec)}</strong>` : `<span class="text-danger">未完走 (${a.distM}m)</span>`;
+        let timeHtml;
+        if (!a.finished) {
+          timeHtml = `<span class="text-danger">未完走 (${a.distM ?? 0}m)</span>`;
+        } else if (isFiniteNum(a.timeSec)) {
+          timeHtml = `<strong>${formatTime(a.timeSec)}</strong>`;
+        } else {
+          timeHtml = '<span class="text-muted">---</span>';
+        }
         if (idx === 0) {
           timeHtml += '<span class="compare-delta-note text-sky">基準</span>';
-        } else if (a.finished && base.attack.finished) {
+        } else if (a.finished && base.attack.finished && isFiniteNum(a.timeSec) && isFiniteNum(base.attack.timeSec)) {
           const diff = a.timeSec - base.attack.timeSec;
           timeHtml += `<span class="compare-delta-note ${diff <= 0 ? 'text-good' : 'text-danger'}">(${formatDelta(diff)})</span>`;
         }
 
-        let ahHtml = `${a.lapAh.toFixed(3)} Ah`;
-        if (idx > 0) {
+        let ahHtml = isFiniteNum(a.lapAh) ? `${a.lapAh.toFixed(3)} Ah` : '<span class="text-muted">---</span>';
+        if (idx > 0 && isFiniteNum(a.lapAh) && isFiniteNum(base.attack.lapAh)) {
           const dAh = a.lapAh - base.attack.lapAh;
           const sign = dAh > 0 ? '+' : '';
           ahHtml += `<span class="compare-delta-note text-muted">(${sign}${dAh.toFixed(3)})</span>`;
         }
 
+        const whText = isFiniteNum(a.energyWh) ? `${a.energyWh.toFixed(1)} Wh` : '---';
+        const avgStr = isFiniteNum(a.avgSpeedKmh) ? a.avgSpeedKmh.toFixed(1) : '--';
+        const maxStr = isFiniteNum(a.maxSpeedKmh) ? a.maxSpeedKmh.toFixed(1) : '--';
+        const speedText = avgStr === '--' && maxStr === '--' ? '---' : `${avgStr} / ${maxStr} km/h`;
+        const socText = isFiniteNum(a.endSocPct) ? `${a.endSocPct.toFixed(1)}%` : '---';
+
+        return `
+          <tr class="${idx === 0 ? 'row-current' : ''}">
+            <td>
+              <span class="compare-summary-name">
+                <span class="series-swatch" style="background:${s.color};"></span>
+                ${kindBadge}
+                <strong>${escapeHtml(s.shortLabel)}</strong>
+                <span class="pill pill-compact">${s.lapLabel}</span>
+              </span>
+            </td>
+            <td>${escapeHtml(vr.conditionSummary)}</td>
+            <td>${timeHtml}</td>
+            <td>${ahHtml}</td>
+            <td>${whText}</td>
+            <td>${speedText}</td>
+            <td>${socText}</td>
+          </tr>
+        `;
+      })
+      .join('');
+
+    renderSectorComparisonTable(visible);
+  }
+
+  function renderSectorComparisonTable(visible) {
+    const tbody = document.getElementById('tbody-compare-sectors');
+    if (!tbody) return;
+    if (!visible.length) {
+      tbody.innerHTML = '<tr><td colspan="5" class="table-empty-cell">表示ONの系列がありません。</td></tr>';
+      return;
+    }
+    const base = visible[0];
+    tbody.innerHTML = visible
+      .map((s, idx) => {
+        const cols = SECTORS.map((_, si) => {
+          const curSec = s.attack?.sectors?.[si]?.sectorSec;
+          if (!isFiniteNum(curSec)) return '<span class="text-muted">---</span>';
+          let html = `<strong>${formatSectorTime(curSec)}</strong>`;
+          if (idx > 0) {
+            const baseSec = base.attack?.sectors?.[si]?.sectorSec;
+            if (isFiniteNum(baseSec)) {
+              const d = curSec - baseSec;
+              html += `<span class="compare-delta-note ${d <= 0 ? 'text-good' : 'text-danger'}">(${formatDelta(d)})</span>`;
+            }
+          }
+          return html;
+        });
         return `
           <tr class="${idx === 0 ? 'row-current' : ''}">
             <td>
@@ -593,12 +758,10 @@ export function createCompareTab({ getParams, getSimResult, getSavedRuns, getAct
                 <span class="pill pill-compact">${s.lapLabel}</span>
               </span>
             </td>
-            <td>${escapeHtml(condText)}</td>
-            <td>${timeHtml}</td>
-            <td>${ahHtml}</td>
-            <td>${a.energyWh.toFixed(1)} Wh</td>
-            <td>${a.avgSpeedKmh.toFixed(1)} / ${a.maxSpeedKmh.toFixed(1)} km/h</td>
-            <td>${a.endSocPct.toFixed(1)}%</td>
+            <td>${cols[0]}</td>
+            <td>${cols[1]}</td>
+            <td>${cols[2]}</td>
+            <td>${cols[3]}</td>
           </tr>
         `;
       })
@@ -613,24 +776,34 @@ export function createCompareTab({ getParams, getSimResult, getSavedRuns, getAct
     renderSummaryTable(cachedResolved);
   }
 
-  function addSavedRun(runId) {
-    const sourceKey = `saved:${runId}`;
-    const existing = series.find(s => s.source === sourceKey);
+  function addSourceSeries(sourceKey, lapIdx = null) {
+    const lap = lapIdx !== null ? lapIdx : getActiveLap();
+    const existing = series.find(s => s.source === sourceKey && s.lap === lap);
     if (existing) {
       existing.visible = true;
-    } else {
-      const entry = {
-        uid: `cmp_${nextUid++}`,
-        source: sourceKey,
-        lap: getActiveLap(),
-        visible: true,
-      };
-      if (series.length < MAX_COMPARE_SERIES) {
-        series.push(entry);
-      } else {
-        series[series.length - 1] = entry;
-      }
+      return;
     }
+    const entry = {
+      uid: `cmp_${nextUid++}`,
+      source: sourceKey,
+      lap: Math.max(0, Math.min(2, Number(lap) || 0)),
+      visible: true,
+    };
+    if (series.length < MAX_COMPARE_SERIES) {
+      series.push(entry);
+    } else {
+      series[series.length - 1] = entry;
+    }
+  }
+
+  function compareMeasuredWithCurrent(measuredId, lapIdx = 0) {
+    const lap = Math.max(0, Math.min(2, Number(lapIdx) || 0));
+    series = [
+      { uid: `cmp_${nextUid++}`, source: `measured:${measuredId}`, lap, visible: true },
+      { uid: `cmp_${nextUid++}`, source: 'current', lap, visible: true },
+    ];
+    metrics = ['speedKmh', 'lapAh', 'segAhRate', 'deltaTimeSec'];
+    render();
   }
 
   function init() {
@@ -661,21 +834,32 @@ export function createCompareTab({ getParams, getSimResult, getSavedRuns, getAct
             { source: 'preset:ev_2026', lap: 0 },
             { source: 'preset:mono_2026', lap: 0 },
           ]);
-        } else if (mode === 'current_vs_2025') {
+        } else if (mode === 'measured_vs_current') {
+          const meas = getMeasuredRuns();
           const lap = getActiveLap();
-          series = makeSeries([
-            { source: 'current', lap },
-            { source: 'preset:ev_2025', lap },
-          ]);
+          if (meas.length > 0) {
+            series = makeSeries([
+              { source: `measured:${meas[0].id}`, lap },
+              { source: 'current', lap },
+            ]);
+            metrics = ['speedKmh', 'lapAh', 'segAhRate', 'deltaTimeSec'];
+          } else {
+            series = makeSeries([
+              { source: 'current', lap },
+              { source: 'preset:ev_2025', lap },
+            ]);
+          }
         }
         render();
       });
     });
 
-    document.getElementById('btn-compare-add').addEventListener('click', () => {
+    document.getElementById('btn-compare-add')?.addEventListener('click', () => {
       if (series.length >= MAX_COMPARE_SERIES) return;
       const used = new Set(series.map(s => `${s.source}:${s.lap}`));
+      const measuredRuns = getMeasuredRuns();
       const candidates = [
+        ...(measuredRuns.length ? [{ source: `measured:${measuredRuns[0].id}`, lap: 0 }] : []),
         { source: 'current', lap: 1 },
         { source: 'current', lap: 2 },
         { source: 'current', lap: 0 },
@@ -693,7 +877,7 @@ export function createCompareTab({ getParams, getSimResult, getSavedRuns, getAct
     });
 
     const seriesListEl = document.getElementById('compare-series-list');
-    seriesListEl.addEventListener('change', e => {
+    seriesListEl?.addEventListener('change', e => {
       const target = e.target.closest('[data-cmp-act]');
       if (!target) return;
       const act = target.dataset.cmpAct;
@@ -710,7 +894,7 @@ export function createCompareTab({ getParams, getSimResult, getSavedRuns, getAct
       render();
     });
 
-    seriesListEl.addEventListener('click', e => {
+    seriesListEl?.addEventListener('click', e => {
       const btn = e.target.closest('button[data-cmp-act]');
       if (!btn) return;
       const act = btn.dataset.cmpAct;
@@ -727,7 +911,7 @@ export function createCompareTab({ getParams, getSimResult, getSavedRuns, getAct
       }
     });
 
-    document.getElementById('compare-metric-chips').addEventListener('click', e => {
+    document.getElementById('compare-metric-chips')?.addEventListener('click', e => {
       const btn = e.target.closest('.chip[data-cmp-metric]');
       if (!btn) return;
       const key = btn.dataset.cmpMetric;
@@ -737,43 +921,47 @@ export function createCompareTab({ getParams, getSimResult, getSavedRuns, getAct
       render();
     });
 
-    document.getElementById('btn-compare-metrics-all').addEventListener('click', () => {
+    document.getElementById('btn-compare-metrics-all')?.addEventListener('click', () => {
       metrics = COMPARE_METRICS.map(m => m.key);
       render();
     });
 
     const compareContainer = document.getElementById('compare-charts-container');
-    const clearHover = () => {
-      if (hoverDistM !== null) {
-        hoverDistM = null;
-        hoverMetricKey = null;
-        updateChartsAndTooltip(cachedResolved);
-      }
-    };
-    const updateFromCanvas = (clientX, canvas) => {
-      const metricKey = canvas.dataset.compareMetric;
-      const margins = getCompareMargins(getCanvasCssWidth(canvas));
-      const info = getHoverDistanceFromEvent(canvas, clientX, margins);
-      if (!info) {
-        clearHover();
-        return;
-      }
-      hoverDistM = info.distM;
-      hoverMetricKey = metricKey;
-      updateChartsAndTooltip(cachedResolved, { ...info, metricKey });
-    };
+    if (compareContainer) {
+      const clearHover = () => {
+        if (hoverDistM !== null) {
+          hoverDistM = null;
+          hoverMetricKey = null;
+          updateChartsAndTooltip(cachedResolved);
+        }
+      };
+      const updateFromCanvas = (clientX, canvas) => {
+        const metricKey = canvas.dataset.compareMetric;
+        const margins = getCompareMargins(getCanvasCssWidth(canvas));
+        const info = getHoverDistanceFromEvent(canvas, clientX, margins);
+        if (!info) {
+          clearHover();
+          return;
+        }
+        hoverDistM = info.distM;
+        hoverMetricKey = metricKey;
+        updateChartsAndTooltip(cachedResolved, { ...info, metricKey });
+      };
 
-    bindChartPointerInteraction(compareContainer, {
-      resolveTarget: target => target?.closest?.('#compare-charts-container canvas[data-compare-metric]') || null,
-      onScrub: updateFromCanvas,
-      onClear: clearHover,
-    });
+      bindChartPointerInteraction(compareContainer, {
+        resolveTarget: target => target?.closest?.('#compare-charts-container canvas[data-compare-metric]') || null,
+        onScrub: updateFromCanvas,
+        onClear: clearHover,
+      });
+    }
   }
 
   return {
     init,
     render,
     refreshControls: renderSeriesControls,
-    addSavedRun,
+    addSavedRun: runId => addSourceSeries(`saved:${runId}`),
+    addSourceSeries,
+    compareMeasuredWithCurrent,
   };
 }

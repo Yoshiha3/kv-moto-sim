@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>KV-Moto 鈴鹿走行シミュレーター | 近大高専</title>
+  <title>KV-Moto 鈴鹿走行シミュレーター &amp; ビジュアライザー | 近大高専</title>
   <script>
     (function () {
       try {
@@ -24,20 +24,49 @@
 <body>
   <header class="topbar">
     <div class="topbar-title">
-      <h1>KV-Moto 鈴鹿走行シミュレーター</h1>
-      <span class="subtitle">鈴鹿フルコース 5,807m / eneloop BK-3MCD×40本 / DD・ギア駆動対応 / 回生なし</span>
+      <h1>KV-Moto 鈴鹿走行シミュレーター &amp; ビジュアライザー</h1>
+      <span class="subtitle">鈴鹿フルコース 5,807m（公式4セクタ・8計測地点対応） / eneloop BK-3MCD×40本 / 実測・シミュ横断比較</span>
     </div>
-    <div id="theme-switcher" class="theme-switcher" role="group" aria-label="表示テーマ">
-      <button type="button" class="theme-btn active" data-theme-mode="auto" aria-pressed="true">自動</button>
-      <button type="button" class="theme-btn" data-theme-mode="light" aria-pressed="false">ライト</button>
-      <button type="button" class="theme-btn" data-theme-mode="dark" aria-pressed="false">ダーク</button>
+
+    <div class="topbar-actions">
+      <div id="mode-switcher" class="mode-switcher" role="tablist" aria-label="アプリモード">
+        <button type="button" class="mode-btn active" data-app-mode="simulate" role="tab" aria-selected="true">シミュレート</button>
+        <button type="button" class="mode-btn" data-app-mode="visualize" role="tab" aria-selected="false">ビジュアライズ</button>
+      </div>
+
+      <div class="backup-actions" role="group" aria-label="データ共有・バックアップ">
+        <button id="btn-backup-export" class="btn btn-secondary btn-xs" type="button" title="実測データ・カスタムプリセット・保存結果をまるごとJSON出力">全JSON出力</button>
+        <button id="btn-backup-import" class="btn btn-secondary btn-xs" type="button" title="JSONファイルから実測データ・プリセット・保存結果を取り込み">JSON読込</button>
+        <input id="input-backup-file" type="file" accept=".json,application/json" hidden />
+      </div>
+
+      <div id="theme-switcher" class="theme-switcher" role="group" aria-label="表示テーマ">
+        <button type="button" class="theme-btn active" data-theme-mode="auto" aria-pressed="true">自動</button>
+        <button type="button" class="theme-btn" data-theme-mode="light" aria-pressed="false">ライト</button>
+        <button type="button" class="theme-btn" data-theme-mode="dark" aria-pressed="false">ダーク</button>
+      </div>
     </div>
   </header>
+
+  <div class="global-banner-wrap">
+    <div id="import-banner" class="import-banner" hidden>
+      <div id="import-banner-text"></div>
+      <div class="import-banner-actions">
+        <button id="btn-import-merge" class="btn btn-primary btn-xs" type="button">既存データにマージ（推奨）</button>
+        <button id="btn-import-replace" class="btn btn-danger btn-xs" type="button">上書き復元</button>
+        <button id="btn-import-cancel" class="btn btn-secondary btn-xs" type="button">キャンセル</button>
+      </div>
+    </div>
+    <div id="backup-feedback-bar" class="feedback-banner" hidden>
+      <span id="backup-feedback-text"></span>
+      <button id="btn-backup-feedback-close" class="btn-link" type="button">閉じる</button>
+    </div>
+  </div>
 
   <div id="drawer-backdrop" class="drawer-backdrop" hidden></div>
 
   <main class="layout">
-    <!-- Left Panel: Controls (Slide-in drawer on mobile) -->
+    <!-- Left Panel A: Simulation Controls (Simulate mode) -->
     <aside id="controls-panel" class="panel controls-panel" aria-label="パラメータ設定">
       <div class="controls-drawer-header">
         <div class="drawer-header-info">
@@ -288,219 +317,524 @@
       </div>
     </aside>
 
-    <!-- Right Panel: Results & Visualizations -->
+    <!-- Left Panel B: Measured Data Manager & Editor (Visualize mode) -->
+    <aside id="measured-panel" class="panel controls-panel" aria-label="実測データ入力・管理" hidden>
+      <div class="controls-drawer-header">
+        <div class="drawer-header-info">
+          <span class="drawer-title">実測データ入力・管理</span>
+          <span id="drawer-meas-summary" class="drawer-live-summary">実測データ</span>
+        </div>
+        <button id="btn-close-measured" class="btn btn-primary btn-xs" type="button">グラフを見る</button>
+      </div>
+      <div class="controls-body">
+        <section class="control-group">
+          <div class="group-header">
+            <h2>実測データセット</h2>
+            <span id="meas-status-pill" class="pill">未保存</span>
+          </div>
+          <select id="meas-select" class="input-select"></select>
+          <div class="meas-toolbar-links">
+            <button id="btn-meas-new" class="btn-link" type="button">+ 新規作成</button>
+            <button id="btn-meas-sample" class="btn-link" type="button">サンプル登録</button>
+            <button id="btn-meas-duplicate" class="btn-link" type="button" hidden>複製</button>
+            <button id="btn-meas-export-json" class="btn-link" type="button" hidden>JSON出力</button>
+            <button id="btn-meas-delete" class="btn-link btn-link-danger" type="button" hidden>削除</button>
+          </div>
+        </section>
+
+        <section class="control-group">
+          <h2>基本情報</h2>
+          <div class="meas-meta-grid">
+            <label class="mini-field">
+              <span>データ名</span>
+              <input id="input-meas-name" type="text" placeholder="例: 2026大会 EV部 実測" maxlength="50" />
+            </label>
+            <div class="two-col">
+              <label class="mini-field">
+                <span>バッテリー配列</span>
+                <select id="select-meas-batt" class="input-select input-select-sm">
+                  <option value="40S1P">40直列 (48V)</option>
+                  <option value="20S2P">20直×2並 (24V)</option>
+                  <option value="">未指定</option>
+                </select>
+              </label>
+              <label class="mini-field">
+                <span>メモ（任意）</span>
+                <input id="input-meas-note" type="text" placeholder="天候・ドライバー等" maxlength="120" />
+              </label>
+            </div>
+          </div>
+        </section>
+
+        <section class="control-group">
+          <div class="group-header">
+            <h2>アタック別 実測入力</h2>
+          </div>
+
+          <div id="meas-lap-tabs" class="seg-control seg-3" role="group" aria-label="編集アタック">
+            <button type="button" class="seg-btn active" data-meas-lap="0">1st</button>
+            <button type="button" class="seg-btn" data-meas-lap="1">2nd</button>
+            <button type="button" class="seg-btn" data-meas-lap="2">3rd</button>
+          </div>
+
+          <div id="meas-finish-seg" class="seg-control" style="margin-top:8px;" role="group" aria-label="完走状態">
+            <button type="button" class="seg-btn active" data-meas-finished="true">完走 (5,807m)</button>
+            <button type="button" class="seg-btn" data-meas-finished="false">途中リタイア</button>
+          </div>
+
+          <div id="meas-dnf-dist-wrap" style="margin-top:8px;" hidden>
+            <label class="mini-field">
+              <span>停止距離 [m]（空欄時は最終観測地点まで）</span>
+              <input id="input-meas-dist" type="number" min="0" max="5807" step="10" placeholder="例: 5400" />
+            </label>
+          </div>
+
+          <div class="two-col">
+            <label class="mini-field" title="11'06.396 / 11:06.4 / 秒数 いずれも可">
+              <span>ラップタイム</span>
+              <input id="input-meas-lap-time" type="text" placeholder="例: 11'06.4" />
+            </label>
+            <label class="mini-field" title="この周の総消費Ah（空欄時は18番地点の累積Ahを使用）">
+              <span>この周の消費 [Ah]</span>
+              <input id="input-meas-lap-ah" type="number" min="0" max="5" step="0.01" placeholder="例: 0.66" />
+            </label>
+          </div>
+          <p id="meas-lap-derived-hint" class="hint-text"></p>
+        </section>
+
+        <section class="control-group">
+          <h2>公式セクタタイム（任意）</h2>
+          <div class="meas-sector-grid">
+            <label class="mini-field" title="スタート〜逆バンク (1,658m)">
+              <span>S1 (1,658m)</span>
+              <input id="input-meas-s1" type="text" placeholder="例: 3'00.0" />
+            </label>
+            <label class="mini-field" title="逆バンク〜デグナー立ち上がり (936m)">
+              <span>S2 (936m)</span>
+              <input id="input-meas-s2" type="text" placeholder="例: 1'55.0" />
+            </label>
+            <label class="mini-field" title="デグナー〜130R 200m手前 (2,130m)">
+              <span>S3 (2,130m)</span>
+              <input id="input-meas-s3" type="text" placeholder="例: 4'10.0" />
+            </label>
+            <label class="mini-field" title="130R 200m手前〜フィニッシュ (1,084m)">
+              <span>S4 (1,084m)</span>
+              <input id="input-meas-s4" type="text" placeholder="例: 2'05.0" />
+            </label>
+          </div>
+          <p class="hint-text">mm'ss.s / mm:ss / 秒数 で入力可。セクタを入れると距離グラフやタイム差 Δt の精度が上がります。</p>
+        </section>
+
+        <section class="control-group">
+          <div class="group-header">
+            <h2>計測地点（周回累積Ah・速さ）</h2>
+            <span class="text-meta">空欄OK</span>
+          </div>
+          <table class="meas-cp-table">
+            <thead>
+              <tr>
+                <th>観測地点</th>
+                <th>累積Ah</th>
+                <th>速さ [km/h]</th>
+              </tr>
+            </thead>
+            <tbody id="tbody-meas-cp-inputs"></tbody>
+          </table>
+        </section>
+
+        <section class="control-group save-box">
+          <div class="meas-save-actions">
+            <button id="btn-meas-save" class="btn btn-primary" type="button">実測データを保存</button>
+            <button id="btn-meas-compare-now" class="btn btn-secondary" type="button">現在シミュとグラフ比較 →</button>
+          </div>
+          <p id="meas-feedback" class="hint-text"></p>
+        </section>
+      </div>
+    </aside>
+
+    <!-- Right Panel: Main Content Area -->
     <section class="main-area">
-      <!-- Summary KPI cards -->
-      <div class="kpi-grid">
-        <div class="kpi-card kpi-highlight">
-          <div class="kpi-label">シミュレーション合計タイム</div>
-          <div id="kpi-total" class="kpi-value">--'--.--</div>
-          <div id="kpi-official-diff" class="kpi-sub">公式実績比較</div>
+      <!-- ==================== SIMULATE MODE ==================== -->
+      <div id="sim-main" class="main-area">
+        <!-- Summary KPI cards -->
+        <div class="kpi-grid">
+          <div class="kpi-card kpi-highlight">
+            <div class="kpi-label">シミュレーション合計タイム</div>
+            <div id="kpi-total" class="kpi-value">--'--.--</div>
+            <div id="kpi-official-diff" class="kpi-sub">公式実績比較</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">1st / 2nd / 3rd アタック</div>
+            <div id="kpi-laps" class="kpi-laps"></div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">バッテリー消費 / 残量</div>
+            <div id="kpi-batt" class="kpi-value-sm">-- Ah</div>
+            <div id="kpi-batt-sub" class="kpi-sub">残SOC --%</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">平均 / 最高速度</div>
+            <div id="kpi-speed" class="kpi-value-sm">-- km/h</div>
+            <div id="kpi-speed-sub" class="kpi-sub">総消費エネルギー -- Wh</div>
+          </div>
         </div>
-        <div class="kpi-card">
-          <div class="kpi-label">1st / 2nd / 3rd アタック</div>
-          <div id="kpi-laps" class="kpi-laps"></div>
-        </div>
-        <div class="kpi-card">
-          <div class="kpi-label">バッテリー消費 / 残量</div>
-          <div id="kpi-batt" class="kpi-value-sm">-- Ah</div>
-          <div id="kpi-batt-sub" class="kpi-sub">残SOC --%</div>
-        </div>
-        <div class="kpi-card">
-          <div class="kpi-label">平均 / 最高速度</div>
-          <div id="kpi-speed" class="kpi-value-sm">-- km/h</div>
-          <div id="kpi-speed-sub" class="kpi-sub">総消費エネルギー -- Wh</div>
-        </div>
-      </div>
 
-      <!-- Tabs -->
-      <div class="tabs-bar" role="tablist">
-        <button class="tab-btn active" data-tab="profile" type="button" role="tab">走行プロファイル</button>
-        <button class="tab-btn" data-tab="compare" type="button" role="tab">グラフ比較</button>
-        <button class="tab-btn" data-tab="weight" type="button" role="tab">重量感度分析</button>
-        <button class="tab-btn" data-tab="saved" type="button" role="tab">
-          保存結果の比較・出力 <span id="saved-count-badge" class="badge">0</span>
-        </button>
-      </div>
+        <!-- Simulate Tabs -->
+        <div id="sim-tabs-bar" class="tabs-bar" role="tablist">
+          <button class="tab-btn active" data-sim-tab="profile" type="button" role="tab">走行プロファイル</button>
+          <button class="tab-btn" data-sim-tab="weight" type="button" role="tab">重量感度分析</button>
+          <button class="tab-btn" data-sim-tab="saved" type="button" role="tab">
+            保存結果の管理・出力 <span id="saved-count-badge" class="badge">0</span>
+          </button>
+          <button id="btn-goto-visualize-compare" class="btn btn-secondary btn-xs tab-shortcut-btn" type="button">ビジュアライズで比較 →</button>
+        </div>
 
-      <!-- Tab 1: Course & Telemetry -->
-      <div id="tab-profile" class="tab-panel active">
-        <div class="panel chart-panel">
-          <div class="chart-toolbar">
-            <div class="toolbar-group">
-              <span class="toolbar-label">表示アタック:</span>
-              <div class="seg-inline" id="lap-selector">
-                <button type="button" class="chip active" data-lap="0">1st</button>
-                <button type="button" class="chip" data-lap="1">2nd</button>
-                <button type="button" class="chip" data-lap="2">3rd</button>
+        <!-- Sim Tab 1: Course & Telemetry -->
+        <div id="sim-tab-profile" class="tab-panel active">
+          <div class="panel chart-panel">
+            <div class="chart-toolbar">
+              <div class="toolbar-group">
+                <span class="toolbar-label">表示アタック:</span>
+                <div class="seg-inline" id="lap-selector">
+                  <button type="button" class="chip active" data-lap="0">1st</button>
+                  <button type="button" class="chip" data-lap="1">2nd</button>
+                  <button type="button" class="chip" data-lap="2">3rd</button>
+                </div>
+              </div>
+              <div class="toolbar-group">
+                <span class="toolbar-label">コース色分け:</span>
+                <div class="seg-inline" id="metric-selector">
+                  <button type="button" class="chip active" data-metric="speedKmh">速度 [km/h]</button>
+                  <button type="button" class="chip" data-metric="currentA">電流 [A]</button>
+                  <button type="button" class="chip" data-metric="lapAh">周回Ah</button>
+                  <button type="button" class="chip" data-metric="segAhRate">区間Ah/km</button>
+                </div>
+                <button id="btn-export-current-csv" class="btn btn-secondary btn-xs" type="button">テレメトリCSV出力</button>
               </div>
             </div>
-            <div class="toolbar-group">
-              <span class="toolbar-label">コース色分け:</span>
-              <div class="seg-inline" id="metric-selector">
-                <button type="button" class="chip active" data-metric="speedKmh">速度 [km/h]</button>
-                <button type="button" class="chip" data-metric="currentA">電流 [A]</button>
+
+            <div class="canvas-wrap map-wrap">
+              <canvas id="canvas-map"></canvas>
+            </div>
+            <div class="chart-stage">
+              <div class="canvas-wrap telemetry-wrap">
+                <canvas id="canvas-telemetry"></canvas>
               </div>
-              <button id="btn-export-current-csv" class="btn btn-secondary btn-xs" type="button">テレメトリCSV出力</button>
+              <div id="tooltip-profile" class="chart-tooltip" hidden></div>
             </div>
-          </div>
+            <div id="lap-detail-bar" class="detail-strip"></div>
 
-          <div class="canvas-wrap map-wrap">
-            <canvas id="canvas-map"></canvas>
-          </div>
-          <div class="chart-stage">
-            <div class="canvas-wrap telemetry-wrap">
-              <canvas id="canvas-telemetry"></canvas>
+            <div class="chart-toolbar chart-toolbar-spaced">
+              <div>
+                <strong>公式セクタタイム（Sector 1〜4）</strong>
+                <span class="hint-inline">鈴鹿4輪公式区間（S1: 1,658m / S2: 936m / S3: 2,130m / S4: 1,084m）</span>
+              </div>
             </div>
-            <div id="tooltip-profile" class="chart-tooltip" hidden></div>
-          </div>
-          <div id="lap-detail-bar" class="detail-strip"></div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>セクタ</th>
+                    <th>距離区間</th>
+                    <th>1st</th>
+                    <th>2nd</th>
+                    <th>3rd</th>
+                    <th id="th-sec-selected">選択周 スプリット / 平均速度 / 区間Ah</th>
+                  </tr>
+                </thead>
+                <tbody id="tbody-sectors"></tbody>
+              </table>
+            </div>
 
-          <div class="chart-toolbar chart-toolbar-spaced">
-            <div>
-              <strong>計測地点別 消費電流量 [Ah]（水色点 8地点）</strong>
-              <span class="hint-inline">各周のスタートからの消費Ah（括弧内は前地点からの区間増分 ΔAh）</span>
+            <div class="chart-toolbar chart-toolbar-spaced">
+              <div>
+                <strong>計測地点別 消費電流量 [Ah]（水色点 8地点）</strong>
+                <span class="hint-inline">各周のスタートからの消費Ah（括弧内は前地点からの区間増分 ΔAh）</span>
+              </div>
+              <button id="btn-export-cp-csv" class="btn btn-secondary btn-xs" type="button">計測地点Ah CSV出力</button>
             </div>
-            <button id="btn-export-cp-csv" class="btn btn-secondary btn-xs" type="button">計測地点Ah CSV出力</button>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>計測地点</th>
+                    <th>距離 / 標高</th>
+                    <th>1st 消費Ah (ΔAh)</th>
+                    <th>2nd 消費Ah (ΔAh)</th>
+                    <th>3rd 消費Ah (ΔAh)</th>
+                    <th id="th-cp-selected">選択周 通過タイム / 速度 / 残SOC</th>
+                  </tr>
+                </thead>
+                <tbody id="tbody-checkpoints"></tbody>
+              </table>
+            </div>
           </div>
-          <div class="table-wrap">
-            <table class="data-table">
-              <thead>
-                <tr>
-                  <th>計測地点</th>
-                  <th>距離 / 標高</th>
-                  <th>1st 消費Ah (ΔAh)</th>
-                  <th>2nd 消費Ah (ΔAh)</th>
-                  <th>3rd 消費Ah (ΔAh)</th>
-                  <th id="th-cp-selected">選択周 通過タイム / 速度 / 残SOC</th>
-                </tr>
-              </thead>
-              <tbody id="tbody-checkpoints"></tbody>
-            </table>
+        </div>
+
+        <!-- Sim Tab 2: Weight Sensitivity -->
+        <div id="sim-tab-weight" class="tab-panel">
+          <div class="panel chart-panel">
+            <div class="chart-toolbar">
+              <div>
+                <strong>重量変化によるタイム見積もり</strong>
+                <span id="weight-sensitivity-note" class="hint-inline"></span>
+              </div>
+            </div>
+            <div class="canvas-wrap sweep-wrap">
+              <canvas id="canvas-sweep"></canvas>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>重量変化</th>
+                    <th>車体 / 総重量</th>
+                    <th>1st</th>
+                    <th>2nd</th>
+                    <th>3rd</th>
+                    <th>合計結果</th>
+                    <th>現在比</th>
+                    <th>残SOC</th>
+                  </tr>
+                </thead>
+                <tbody id="tbody-sweep"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- Sim Tab 3: Saved Runs (localStorage) -->
+        <div id="sim-tab-saved" class="tab-panel">
+          <div class="panel chart-panel">
+            <div class="chart-toolbar">
+              <div>
+                <strong>一時保存済みシミュレーション結果（localStorage）</strong>
+                <span id="storage-usage" class="hint-inline"></span>
+              </div>
+              <div class="toolbar-group">
+                <button id="btn-export-summary-csv" class="btn btn-primary" type="button">比較CSV出力</button>
+                <button id="btn-export-all-json" class="btn btn-secondary" type="button">保存結果JSON出力</button>
+                <button id="btn-clear-saved" class="btn btn-danger" type="button">全削除</button>
+              </div>
+            </div>
+
+            <div class="canvas-wrap compare-wrap">
+              <canvas id="canvas-compare"></canvas>
+            </div>
+
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>条件名</th>
+                    <th>重量 / 電池</th>
+                    <th>1st / 2nd / 3rd</th>
+                    <th>合計結果</th>
+                    <th>消費Ah / SOC</th>
+                    <th>操作</th>
+                  </tr>
+                </thead>
+                <tbody id="tbody-saved"></tbody>
+              </table>
+            </div>
           </div>
         </div>
       </div>
 
-      <!-- Tab 2: Generic Graph Comparison -->
-      <div id="tab-compare" class="tab-panel">
-        <div class="panel chart-panel">
-          <div class="compare-header">
-            <div class="toolbar-group">
-              <strong>比較する系列（最大4本・1本目が基準）</strong>
-              <span class="hint-inline">「現在の設定」は左パネル変更にリアルタイム追従します</span>
+      <!-- ==================== VISUALIZE MODE ==================== -->
+      <div id="viz-main" class="main-area" hidden>
+        <!-- Visualize Tabs -->
+        <div id="viz-tabs-bar" class="tabs-bar" role="tablist">
+          <button class="tab-btn active" data-viz-tab="profile" type="button" role="tab">走行プロファイル可視化</button>
+          <button class="tab-btn" data-viz-tab="compare" type="button" role="tab">グラフ比較（実測・シミュ）</button>
+        </div>
+
+        <!-- Viz Tab 1: Single Run Profile Visualizer -->
+        <div id="viz-tab-profile" class="tab-panel active">
+          <div class="panel viz-source-bar" style="margin-bottom:16px;">
+            <div class="viz-source-left">
+              <span class="toolbar-label">表示データ:</span>
+              <select id="viz-source-select" class="input-select input-select-sm"></select>
+              <span id="viz-source-badge" class="pill pill-measured">実測</span>
             </div>
-            <div class="toolbar-group">
-              <span class="toolbar-label">クイック比較:</span>
-              <button type="button" class="chip" data-compare-preset="laps">現在: 1st/2nd/3rd</button>
-              <button type="button" class="chip" data-compare-preset="ev_years">2026 vs 2025 (EV部)</button>
-              <button type="button" class="chip" data-compare-preset="teams_2026">EV部 vs 工房 (2026)</button>
-              <button type="button" class="chip" data-compare-preset="current_vs_2025">現在 vs 2025 EV部</button>
+            <button id="btn-viz-add-compare" class="btn btn-secondary btn-xs" type="button">グラフ比較に追加 →</button>
+          </div>
+
+          <div class="kpi-grid" style="margin-bottom:16px;">
+            <div class="kpi-card kpi-highlight">
+              <div id="viz-kpi-title" class="kpi-label">合計タイム</div>
+              <div id="viz-kpi-total" class="kpi-value">--'--.--</div>
+              <div id="viz-kpi-sub" class="kpi-sub">---</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">1st / 2nd / 3rd アタック</div>
+              <div id="viz-kpi-laps" class="kpi-laps"></div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">消費Ah</div>
+              <div id="viz-kpi-ah" class="kpi-value-sm">-- Ah</div>
+              <div id="viz-kpi-ah-sub" class="kpi-sub">---</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">平均 / 最高速度</div>
+              <div id="viz-kpi-speed" class="kpi-value-sm">-- km/h</div>
+              <div id="viz-kpi-speed-sub" class="kpi-sub">---</div>
             </div>
           </div>
 
-          <div id="compare-series-list" class="compare-series-list"></div>
-
-          <div class="compare-controls-row">
-            <button id="btn-compare-add" class="btn btn-secondary btn-xs" type="button">+ 系列を追加</button>
-            <div class="toolbar-group">
-              <span class="toolbar-label">表示指標:</span>
-              <div id="compare-metric-chips" class="seg-inline metric-chip-list"></div>
-              <button id="btn-compare-metrics-all" class="btn-link" type="button">すべて表示</button>
+          <div class="panel chart-panel">
+            <div class="chart-toolbar">
+              <div class="toolbar-group">
+                <span class="toolbar-label">表示アタック:</span>
+                <div class="seg-inline" id="viz-lap-selector">
+                  <button type="button" class="chip active" data-lap="0">1st</button>
+                  <button type="button" class="chip" data-lap="1">2nd</button>
+                  <button type="button" class="chip" data-lap="2">3rd</button>
+                </div>
+              </div>
+              <div class="toolbar-group">
+                <span class="toolbar-label">コース色分け:</span>
+                <div class="seg-inline" id="viz-metric-selector">
+                  <button type="button" class="chip active" data-metric="speedKmh">速度 [km/h]</button>
+                  <button type="button" class="chip" data-metric="lapAh">周回Ah</button>
+                  <button type="button" class="chip" data-metric="segAhRate">区間Ah/km</button>
+                  <button type="button" class="chip" data-metric="currentA">電流 [A]</button>
+                </div>
+                <button id="btn-viz-export-csv" class="btn btn-secondary btn-xs" type="button">テレメトリCSV出力</button>
+              </div>
             </div>
-          </div>
 
-          <div id="compare-charts-container" class="compare-charts-container"></div>
-
-          <div class="chart-toolbar chart-toolbar-spaced">
-            <div>
-              <strong>比較サマリー</strong>
-              <span class="hint-inline">1本目の表示系列を基準とした差分を表示</span>
+            <div class="canvas-wrap map-wrap">
+              <canvas id="viz-canvas-map"></canvas>
             </div>
-          </div>
-          <div class="table-wrap">
-            <table class="data-table">
-              <thead>
-                <tr>
-                  <th>系列</th>
-                  <th>条件（総重量 / 駆動 / 天候）</th>
-                  <th>ラップタイム（基準比）</th>
-                  <th>消費Ah（基準比）</th>
-                  <th>消費Wh</th>
-                  <th>平均 / 最高速度</th>
-                  <th>終了時SOC</th>
-                </tr>
-              </thead>
-              <tbody id="tbody-compare-summary"></tbody>
-            </table>
+            <div class="chart-stage">
+              <div class="canvas-wrap telemetry-wrap">
+                <canvas id="viz-canvas-telemetry"></canvas>
+              </div>
+              <div id="viz-tooltip-profile" class="chart-tooltip" hidden></div>
+            </div>
+            <div id="viz-lap-detail-bar" class="detail-strip"></div>
+
+            <div class="chart-toolbar chart-toolbar-spaced">
+              <div>
+                <strong>公式セクタタイム（Sector 1〜4）</strong>
+                <span class="hint-inline">鈴鹿4輪公式区間（S1: 1,658m / S2: 936m / S3: 2,130m / S4: 1,084m）</span>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>セクタ</th>
+                    <th>距離区間</th>
+                    <th>1st</th>
+                    <th>2nd</th>
+                    <th>3rd</th>
+                    <th id="viz-th-sec-selected">選択周 スプリット / 平均速度 / 区間Ah</th>
+                  </tr>
+                </thead>
+                <tbody id="viz-tbody-sectors"></tbody>
+              </table>
+            </div>
+
+            <div class="chart-toolbar chart-toolbar-spaced">
+              <div>
+                <strong>計測地点別 消費電流量 [Ah]・速さ（水色点 8地点）</strong>
+                <span class="hint-inline">各周スタートからの累積Ah（括弧内は前観測地点からの増分 ΔAh）</span>
+              </div>
+              <button id="btn-viz-export-cp-csv" class="btn btn-secondary btn-xs" type="button">計測地点Ah CSV出力</button>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>計測地点</th>
+                    <th>距離 / 標高</th>
+                    <th>1st 消費Ah (ΔAh)</th>
+                    <th>2nd 消費Ah (ΔAh)</th>
+                    <th>3rd 消費Ah (ΔAh)</th>
+                    <th id="viz-th-cp-selected">選択周 速度(実測) / 推定通過タイム</th>
+                  </tr>
+                </thead>
+                <tbody id="viz-tbody-checkpoints"></tbody>
+              </table>
+            </div>
           </div>
         </div>
-      </div>
 
-      <!-- Tab 3: Weight Sensitivity -->
-      <div id="tab-weight" class="tab-panel">
-        <div class="panel chart-panel">
-          <div class="chart-toolbar">
-            <div>
-              <strong>重量変化によるタイム見積もり</strong>
-              <span id="weight-sensitivity-note" class="hint-inline"></span>
+        <!-- Viz Tab 2: Generic Graph Comparison (Measured + Simulated) -->
+        <div id="viz-tab-compare" class="tab-panel">
+          <div class="panel chart-panel">
+            <div class="compare-header">
+              <div class="toolbar-group">
+                <strong>比較する系列（最大4本・1本目が基準 / 実測・シミュ混在OK）</strong>
+                <span class="hint-inline">実測系列は破線＋観測点ドットで表示されます</span>
+              </div>
+              <div class="toolbar-group">
+                <span class="toolbar-label">クイック比較:</span>
+                <button type="button" class="chip" data-compare-preset="measured_vs_current">実測 vs 現在シミュ</button>
+                <button type="button" class="chip" data-compare-preset="laps">現在: 1st/2nd/3rd</button>
+                <button type="button" class="chip" data-compare-preset="ev_years">2026 vs 2025 (EV部)</button>
+                <button type="button" class="chip" data-compare-preset="teams_2026">EV部 vs 工房 (2026)</button>
+              </div>
             </div>
-          </div>
-          <div class="canvas-wrap sweep-wrap">
-            <canvas id="canvas-sweep"></canvas>
-          </div>
-          <div class="table-wrap">
-            <table class="data-table">
-              <thead>
-                <tr>
-                  <th>重量変化</th>
-                  <th>車体 / 総重量</th>
-                  <th>1st</th>
-                  <th>2nd</th>
-                  <th>3rd</th>
-                  <th>合計結果</th>
-                  <th>現在比</th>
-                  <th>残SOC</th>
-                </tr>
-              </thead>
-              <tbody id="tbody-sweep"></tbody>
-            </table>
-          </div>
-        </div>
-      </div>
 
-      <!-- Tab 4: Saved Runs (localStorage) -->
-      <div id="tab-saved" class="tab-panel">
-        <div class="panel chart-panel">
-          <div class="chart-toolbar">
-            <div>
-              <strong>一時保存済みシミュレーション結果（localStorage）</strong>
-              <span id="storage-usage" class="hint-inline"></span>
+            <div id="compare-series-list" class="compare-series-list"></div>
+
+            <div class="compare-controls-row">
+              <button id="btn-compare-add" class="btn btn-secondary btn-xs" type="button">+ 系列を追加</button>
+              <div class="toolbar-group">
+                <span class="toolbar-label">表示指標:</span>
+                <div id="compare-metric-chips" class="seg-inline metric-chip-list"></div>
+                <button id="btn-compare-metrics-all" class="btn-link" type="button">すべて表示</button>
+              </div>
             </div>
-            <div class="toolbar-group">
-              <button id="btn-export-summary-csv" class="btn btn-primary" type="button">比較CSV出力</button>
-              <button id="btn-export-all-json" class="btn btn-secondary" type="button">全JSON出力</button>
-              <button id="btn-clear-saved" class="btn btn-danger" type="button">全削除</button>
+
+            <div id="compare-charts-container" class="compare-charts-container"></div>
+
+            <div class="chart-toolbar chart-toolbar-spaced">
+              <div>
+                <strong>比較サマリー</strong>
+                <span class="hint-inline">1本目の表示系列を基準とした差分を表示</span>
+              </div>
             </div>
-          </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>系列</th>
+                    <th>条件 / 種別</th>
+                    <th>ラップタイム（基準比）</th>
+                    <th>消費Ah（基準比）</th>
+                    <th>消費Wh</th>
+                    <th>平均 / 最高速度</th>
+                    <th>終了時SOC</th>
+                  </tr>
+                </thead>
+                <tbody id="tbody-compare-summary"></tbody>
+              </table>
+            </div>
 
-          <div class="canvas-wrap compare-wrap">
-            <canvas id="canvas-compare"></canvas>
-          </div>
-
-          <div class="table-wrap">
-            <table class="data-table">
-              <thead>
-                <tr>
-                  <th>条件名</th>
-                  <th>重量 / 電池</th>
-                  <th>1st / 2nd / 3rd</th>
-                  <th>合計結果</th>
-                  <th>消費Ah / SOC</th>
-                  <th>操作</th>
-                </tr>
-              </thead>
-              <tbody id="tbody-saved"></tbody>
-            </table>
+            <div class="chart-toolbar chart-toolbar-spaced">
+              <div>
+                <strong>公式セクタタイム比較（S1〜S4）</strong>
+                <span class="hint-inline">1本目の表示系列に対するセクタごとのタイム差</span>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>系列</th>
+                    <th>S1 (1,658m)</th>
+                    <th>S2 (936m)</th>
+                    <th>S3 (2,130m)</th>
+                    <th>S4 (1,084m)</th>
+                  </tr>
+                </thead>
+                <tbody id="tbody-compare-sectors"></tbody>
+              </table>
+            </div>
           </div>
         </div>
       </div>
@@ -508,7 +842,7 @@
   </main>
 
   <button id="mobile-fab-controls" class="mobile-fab-controls" type="button" aria-controls="controls-panel" aria-expanded="false">
-    <span class="mobile-fab-label">条件設定</span>
+    <span id="mobile-fab-label" class="mobile-fab-label">条件設定</span>
     <span id="mobile-fab-meta" class="mobile-fab-meta">72.0kg</span>
   </button>
 

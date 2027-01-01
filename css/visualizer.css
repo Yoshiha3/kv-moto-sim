@@ -1,0 +1,253 @@
+/* Mode switcher, global JSON backup/import banners, and Visualizer mode panels */
+
+.topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  flex-shrink: 0;
+}
+
+.mode-switcher {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px;
+  background: var(--surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+  box-shadow: var(--shadow-card);
+}
+
+.mode-btn {
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  border-radius: 999px;
+  padding: 6px 14px;
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.2;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.15s, color 0.15s;
+}
+
+.mode-btn:hover {
+  color: var(--text);
+}
+
+.mode-btn.active {
+  background: var(--accent-strong);
+  color: #fff;
+}
+
+.backup-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.global-banner-wrap {
+  max-width: 1520px;
+  margin: 0 auto;
+  padding: 6px 24px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.import-banner,
+.feedback-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  border: 1px solid var(--border-control);
+  box-shadow: var(--shadow-card);
+  font-size: 12.5px;
+}
+
+.import-banner {
+  border-color: var(--accent);
+}
+
+.feedback-banner.is-error {
+  border-color: var(--danger);
+  color: var(--danger-text);
+}
+
+.import-banner-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* Tab bar shortcut button */
+.tab-shortcut-btn {
+  margin-left: auto;
+  align-self: center;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* Visualizer mode: source selector bar */
+.viz-source-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 16px;
+}
+
+.viz-source-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1 1 280px;
+  min-width: 0;
+}
+
+.viz-source-left .input-select {
+  max-width: 420px;
+}
+
+/* Measured dataset editor (left panel in Visualize mode) */
+.meas-toolbar-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.meas-meta-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.meas-meta-grid input[type="text"] {
+  width: 100%;
+}
+
+.meas-sector-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.meas-sector-grid input[type="text"] {
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+  padding: 6px 8px;
+  font-size: 12.5px;
+}
+
+.meas-cp-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.meas-cp-table th,
+.meas-cp-table td {
+  padding: 6px 4px;
+  border-bottom: 1px solid var(--border-subtle);
+  vertical-align: middle;
+}
+
+.meas-cp-table th {
+  font-size: 11px;
+  color: var(--muted);
+  font-weight: 600;
+  text-align: left;
+}
+
+.meas-cp-table th:nth-child(2),
+.meas-cp-table th:nth-child(3) {
+  text-align: right;
+}
+
+.meas-cp-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.meas-cp-name {
+  white-space: nowrap;
+  line-height: 1.25;
+}
+
+.meas-cell-input {
+  width: 78px !important;
+  padding: 5px 7px !important;
+  font-size: 12.5px !important;
+  text-align: right;
+}
+
+.meas-save-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.meas-save-actions .btn {
+  width: 100%;
+}
+
+.chip:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+/* Responsive tweaks for new topbar & visualizer elements */
+@media (max-width: 1080px) {
+  .global-banner-wrap {
+    padding: 6px 16px 0;
+  }
+}
+
+@media (max-width: 720px) {
+  .topbar-actions {
+    width: 100%;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .mode-btn {
+    padding: 6px 12px;
+    font-size: 12px;
+    min-height: 32px;
+  }
+
+  .global-banner-wrap {
+    padding: 6px 12px 0;
+  }
+
+  .viz-source-bar {
+    padding: 10px 12px;
+  }
+
+  .viz-source-left {
+    flex-wrap: wrap;
+  }
+
+  .meas-cell-input {
+    width: 82px !important;
+    font-size: 15px !important;
+    min-height: 34px;
+  }
+
+  .meas-sector-grid input[type="text"] {
+    font-size: 15px;
+    min-height: 34px;
+  }
+}

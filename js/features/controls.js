@@ -398,5 +398,6 @@ export function createControls({
     init,
     syncFromParams,
     updateHints,
+    refreshPresets: renderPresetSelector,
   };
 }

@@ -342,6 +342,10 @@ export function createSavedTab({
   return {
     init,
     render,
+    reload() {
+      runs = loadSavedRuns();
+      updateBadge();
+    },
     getRuns: () => runs,
   };
 }

@@ -177,6 +177,42 @@ body {
   color: var(--accent-text);
 }
 
+.text-sector {
+  color: #a78bfa;
+}
+
+:root[data-theme="light"] .text-sector {
+  color: #6d28d9;
+}
+
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) .text-sector {
+    color: #6d28d9;
+  }
+}
+
+.pill-measured {
+  background: rgba(167, 139, 250, 0.2);
+  color: #ddd6fe;
+}
+
+:root[data-theme="light"] .pill-measured {
+  background: rgba(124, 58, 237, 0.13);
+  color: #6d28d9;
+}
+
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) .pill-measured {
+    background: rgba(124, 58, 237, 0.13);
+    color: #6d28d9;
+  }
+}
+
+.pill-warn {
+  background: rgba(245, 158, 11, 0.2);
+  color: var(--warn);
+}
+
 .sep-pipe {
   color: var(--sep-color);
   margin: 0 4px;
