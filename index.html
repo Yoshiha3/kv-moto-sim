@@ -13,6 +13,7 @@
       <span class="subtitle">鈴鹿フルコース 5,807m / eneloop BK-3MCD×40本 / DD・ギア駆動対応 / 回生なし</span>
     </div>
     <div class="topbar-actions">
+      <button id="btn-open-controls" class="btn btn-primary mobile-only-btn" type="button" aria-controls="controls-panel" aria-expanded="false">条件設定</button>
       <button id="btn-export-current-csv" class="btn btn-secondary" type="button">現在テレメトリCSV</button>
       <button id="btn-jump-saved" class="btn btn-secondary" type="button">
         保存一覧 <span id="saved-count-badge" class="badge">0</span>
@@ -20,9 +21,18 @@
     </div>
   </header>
 
+  <div id="drawer-backdrop" class="drawer-backdrop" hidden></div>
+
   <main class="layout">
-    <!-- Left Panel: Controls -->
-    <aside class="panel controls-panel">
+    <!-- Left Panel: Controls (Slide-in drawer on mobile) -->
+    <aside id="controls-panel" class="panel controls-panel" aria-label="パラメータ設定">
+      <div class="controls-drawer-header">
+        <div class="drawer-header-info">
+          <span class="drawer-title">パラメータ設定</span>
+          <span id="drawer-live-summary" class="drawer-live-summary">--'--.--</span>
+        </div>
+        <button id="btn-close-controls" class="btn btn-primary btn-xs" type="button">結果を見る</button>
+      </div>
       <section class="control-group">
         <div class="group-header">
           <h2>車両・試合プリセット</h2>
@@ -478,6 +488,11 @@
       </div>
     </section>
   </main>
+
+  <button id="mobile-fab-controls" class="mobile-fab-controls" type="button" aria-controls="controls-panel" aria-expanded="false">
+    <span class="mobile-fab-label">条件設定</span>
+    <span id="mobile-fab-meta" class="mobile-fab-meta">72.0kg</span>
+  </button>
 
   <script type="module" src="./js/app.js"></script>
 </body>
