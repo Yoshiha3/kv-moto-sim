@@ -145,7 +145,7 @@
           <h2 title="スロットル操作の滑らかさ・登坂での踏みすぎ・ブレーキロスなど、ドライバー操作によるエネルギー効率（100%=最適エコラン運転）">運転・出力調整効率</h2>
           <div>
             <button id="btn-driver-beginner" class="btn-link" type="button">初心者 80%</button>
-            <span style="color:#475569;margin:0 4px;">|</span>
+            <span class="sep-pipe">|</span>
             <button id="btn-driver-pro" class="btn-link" type="button">熟練 100%</button>
           </div>
         </div>
@@ -328,7 +328,7 @@
           </div>
           <div id="lap-detail-bar" class="detail-strip"></div>
 
-          <div class="chart-toolbar" style="margin-top:4px;">
+          <div class="chart-toolbar chart-toolbar-spaced">
             <div>
               <strong>計測地点別 消費電流量 [Ah]（水色点 8地点）</strong>
               <span class="hint-inline">各周のスタートからの消費Ah（括弧内は前地点からの区間増分 ΔAh）</span>
@@ -383,7 +383,7 @@
 
           <div id="compare-charts-container" class="compare-charts-container"></div>
 
-          <div class="chart-toolbar" style="margin-top:4px;">
+          <div class="chart-toolbar chart-toolbar-spaced">
             <div>
               <strong>比較サマリー</strong>
               <span class="hint-inline">1本目の表示系列を基準とした差分を表示</span>
@@ -440,7 +440,7 @@
         </div>
       </div>
 
-      <!-- Tab 3: Saved Runs (localStorage) -->
+      <!-- Tab 4: Saved Runs (localStorage) -->
       <div id="tab-saved" class="tab-panel">
         <div class="panel chart-panel">
           <div class="chart-toolbar">

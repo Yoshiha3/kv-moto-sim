@@ -1,9 +1,12 @@
 // Default race/vehicle presets and localStorage persistence for user-defined custom presets.
 
+import { OFFICIAL_RESULTS } from './course-data.js';
 import { DEFAULT_PARAMS } from './physics.js';
 
 const CUSTOM_PRESETS_KEY = 'kv_moto_sim_presets_v1';
 const MAX_CUSTOM_PRESETS = 30;
+let cachedRawCustom = undefined;
+let cachedCustomPresets = [];
 
 function hasStorage() {
   return typeof window !== 'undefined' && Boolean(window.localStorage);
@@ -20,6 +23,9 @@ export function normalizePresetParams(raw, presetId) {
   merged.targetAhLaps = Array.isArray(raw?.targetAhLaps) && raw.targetAhLaps.length === 3
     ? raw.targetAhLaps.map(v => Number(v) || 0.66)
     : [...DEFAULT_PARAMS.targetAhLaps];
+  if (raw && !Object.hasOwn(raw, 'officialResultId') && OFFICIAL_RESULTS[merged.presetId]) {
+    merged.officialResultId = merged.presetId;
+  }
   if (merged.officialResultId === undefined) {
     merged.officialResultId = '';
   }
@@ -161,10 +167,21 @@ export function loadCustomPresets() {
   if (!hasStorage()) return [];
   try {
     const raw = window.localStorage.getItem(CUSTOM_PRESETS_KEY);
-    if (!raw) return [];
+    if (raw === cachedRawCustom) {
+      return cachedCustomPresets.slice();
+    }
+    if (!raw) {
+      cachedRawCustom = raw;
+      cachedCustomPresets = [];
+      return [];
+    }
     const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    return parsed
+    if (!Array.isArray(parsed)) {
+      cachedRawCustom = raw;
+      cachedCustomPresets = [];
+      return [];
+    }
+    cachedCustomPresets = parsed
       .filter(p => p && typeof p.id === 'string' && typeof p.name === 'string')
       .map(p => ({
         id: p.id,
@@ -174,7 +191,11 @@ export function loadCustomPresets() {
         createdAt: p.createdAt || null,
         params: normalizePresetParams(p.params, p.id),
       }));
+    cachedRawCustom = raw;
+    return cachedCustomPresets.slice();
   } catch {
+    cachedRawCustom = undefined;
+    cachedCustomPresets = [];
     return [];
   }
 }
@@ -182,7 +203,10 @@ export function loadCustomPresets() {
 function writeCustomPresets(list) {
   if (!hasStorage()) return false;
   try {
-    window.localStorage.setItem(CUSTOM_PRESETS_KEY, JSON.stringify(list));
+    const serialized = JSON.stringify(list);
+    window.localStorage.setItem(CUSTOM_PRESETS_KEY, serialized);
+    cachedRawCustom = serialized;
+    cachedCustomPresets = list.slice();
     return true;
   } catch {
     return false;
