@@ -1,7 +1,7 @@
 // Feature module: Weight sensitivity analysis (sweep calculation + Canvas chart + table UI).
 
 import { simulateRace } from '../physics.js';
-import { prepareCanvas } from '../chart-core.js';
+import { prepareCanvas, getChartTheme } from '../chart-core.js';
 import { formatTime, formatDelta } from '../format.js';
 
 export const DEFAULT_WEIGHT_DELTAS = Object.freeze([-10, -8, -6, -4, -2, 0, 2, 4, 6, 8, 10, 12, 15]);
@@ -42,6 +42,7 @@ export function runWeightSweep(baseParams, deltas = DEFAULT_WEIGHT_DELTAS) {
 
 export function drawWeightSweepChart(canvas, sweep, officialTotalSec = null) {
   const { ctx, w, h } = prepareCanvas(canvas);
+  const theme = getChartTheme();
   const pts = sweep?.points || [];
   if (!pts.length) return;
 
@@ -61,7 +62,7 @@ export function drawWeightSweepChart(canvas, sweep, officialTotalSec = null) {
   const finSecs = pts.filter(p => p.allFinished).map(p => p.totalSec);
   if (officialTotalSec) finSecs.push(officialTotalSec);
   if (!finSecs.length) {
-    ctx.fillStyle = '#fca5a5';
+    ctx.fillStyle = theme.dangerText;
     ctx.font = compact ? '11.5px system-ui, sans-serif' : '13px system-ui, sans-serif';
     ctx.textAlign = 'center';
     if (compact) {
@@ -82,12 +83,12 @@ export function drawWeightSweepChart(canvas, sweep, officialTotalSec = null) {
   for (let i = 0; i <= ySteps; i++) {
     const sec = minS + ((maxS - minS) * i) / ySteps;
     const y = yOf(sec);
-    ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
+    ctx.strokeStyle = theme.grid;
     ctx.beginPath();
     ctx.moveTo(mL, y);
     ctx.lineTo(mL + plotW, y);
     ctx.stroke();
-    ctx.fillStyle = '#94a3b8';
+    ctx.fillStyle = theme.axisText;
     ctx.textAlign = 'right';
     ctx.fillText(`${Math.floor(sec / 60)}'${String(Math.round(sec % 60)).padStart(2, '0')}`, mL - 8, y + 3);
   }
@@ -96,13 +97,13 @@ export function drawWeightSweepChart(canvas, sweep, officialTotalSec = null) {
     const oy = yOf(officialTotalSec);
     ctx.save();
     ctx.setLineDash([5, 4]);
-    ctx.strokeStyle = 'rgba(16, 185, 129, 0.75)';
+    ctx.strokeStyle = theme.officialStroke;
     ctx.lineWidth = 1.5;
     ctx.beginPath();
     ctx.moveTo(mL, oy);
     ctx.lineTo(mL + plotW, oy);
     ctx.stroke();
-    ctx.fillStyle = '#34d399';
+    ctx.fillStyle = theme.officialText;
     ctx.textAlign = 'right';
     ctx.fillText(`公式実績 ${formatTime(officialTotalSec)}`, mL + plotW, oy - 5);
     ctx.restore();
@@ -121,7 +122,7 @@ export function drawWeightSweepChart(canvas, sweep, officialTotalSec = null) {
       ctx.lineTo(x, y);
     }
   }
-  ctx.strokeStyle = '#38bdf8';
+  ctx.strokeStyle = theme.speedColor;
   ctx.lineWidth = 2.4;
   ctx.stroke();
 
@@ -132,19 +133,19 @@ export function drawWeightSweepChart(canvas, sweep, officialTotalSec = null) {
       const y = yOf(p.totalSec);
       ctx.beginPath();
       ctx.arc(x, y, p.deltaKg === 0 ? 6 : 3.8, 0, Math.PI * 2);
-      ctx.fillStyle = p.deltaKg === 0 ? '#f59e0b' : '#38bdf8';
+      ctx.fillStyle = p.deltaKg === 0 ? theme.highlightPoint : theme.speedColor;
       ctx.fill();
       if (p.deltaKg === 0) {
-        ctx.strokeStyle = '#ffffff';
+        ctx.strokeStyle = theme.highlightPointStroke;
         ctx.lineWidth = 2;
         ctx.stroke();
-        ctx.fillStyle = '#fde68a';
+        ctx.fillStyle = theme.highlightPointText;
         ctx.textAlign = 'center';
         ctx.fillText(`現在 (${p.totalMassKg}kg)`, x, y - 10);
       }
     } else {
       const y = mT + 14;
-      ctx.strokeStyle = '#ef4444';
+      ctx.strokeStyle = theme.dangerColor;
       ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.moveTo(x - 4, y - 4);
@@ -156,13 +157,13 @@ export function drawWeightSweepChart(canvas, sweep, officialTotalSec = null) {
 
     const labelStep = compact ? 3 : 2;
     if (i % labelStep === 0 || p.deltaKg === 0) {
-      ctx.fillStyle = p.deltaKg === 0 ? '#fde68a' : '#94a3b8';
+      ctx.fillStyle = p.deltaKg === 0 ? theme.highlightPointText : theme.axisText;
       ctx.textAlign = 'center';
       ctx.fillText(compact ? `${p.totalMassKg}` : `${p.totalMassKg}kg`, x, h - 10);
     }
   }
 
-  ctx.fillStyle = '#cbd5e1';
+  ctx.fillStyle = theme.subTitleText;
   ctx.textAlign = 'left';
   const sensText = sweep.secPerKg !== null ? `1kgあたり約 ${sweep.secPerKg} 秒` : '感度算出不可';
   ctx.fillText(

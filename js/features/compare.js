@@ -6,6 +6,7 @@ import { ROAD_CONDITIONS, simulateRace } from '../physics.js';
 import { listPresets, getPresetById, normalizePresetParams } from '../presets.js';
 import {
   prepareCanvas,
+  getChartTheme,
   getCanvasCssWidth,
   sampleTelemetryAtDistance,
   getHoverDistanceFromEvent,
@@ -140,6 +141,7 @@ function formatMetricDiff(diff, metricDef) {
 
 export function drawCompareMetricChart(canvas, seriesList, metricDef, hoverDistM = null) {
   const { ctx, w, h } = prepareCanvas(canvas);
+  const theme = getChartTheme();
   const compact = w < 520;
   const margins = getCompareMargins(w);
   const mL = margins.left;
@@ -149,13 +151,14 @@ export function drawCompareMetricChart(canvas, seriesList, metricDef, hoverDistM
   const plotW = w - mL - mR;
   const plotH = h - mT - mB;
 
-  const xOf = drawDistanceGrid(ctx, { h, mL, mT, plotW, plotH, labelBottomOffset: 7 });
+  const xOf = drawDistanceGrid(ctx, { h, mL, mT, plotW, plotH, labelBottomOffset: 7, theme });
   drawElevationBackground(ctx, {
     xOf,
     mT,
     plotH,
     heightRatio: 0.55,
-    fillStyle: 'rgba(148, 163, 184, 0.10)',
+    theme,
+    fillStyle: theme.compareElevationFill,
   });
 
   const visibleSeries = seriesList.filter(s => s && s.visible && s.attack);
@@ -163,7 +166,7 @@ export function drawCompareMetricChart(canvas, seriesList, metricDef, hoverDistM
 
   ctx.textAlign = 'left';
   ctx.font = compact ? 'bold 10.5px system-ui, sans-serif' : 'bold 11px system-ui, sans-serif';
-  ctx.fillStyle = '#e2e8f0';
+  ctx.fillStyle = theme.titleText;
   ctx.fillText(compact && metricDef.compactTitle ? metricDef.compactTitle : metricDef.axisTitle, mL, 15);
 
   if (!visibleSeries.length) return;
@@ -212,14 +215,14 @@ export function drawCompareMetricChart(canvas, seriesList, metricDef, hoverDistM
     const frac = i / ySteps;
     const val = minV + (maxV - minV) * frac;
     const y = mT + plotH - frac * plotH;
-    ctx.strokeStyle = 'rgba(148, 163, 184, 0.12)';
+    ctx.strokeStyle = theme.gridLight;
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(mL, y);
     ctx.lineTo(mL + plotW, y);
     ctx.stroke();
 
-    ctx.fillStyle = '#94a3b8';
+    ctx.fillStyle = theme.axisText;
     ctx.textAlign = 'right';
     ctx.fillText(formatAxisTick(val, metricDef), mL - 7, y + 3);
   }
@@ -227,7 +230,7 @@ export function drawCompareMetricChart(canvas, seriesList, metricDef, hoverDistM
   if (metricDef.isDelta) {
     const y0 = yOf(0);
     ctx.save();
-    ctx.strokeStyle = 'rgba(226, 232, 240, 0.45)';
+    ctx.strokeStyle = theme.zeroLine;
     ctx.lineWidth = 1.2;
     ctx.setLineDash([5, 4]);
     ctx.beginPath();
@@ -241,8 +244,9 @@ export function drawCompareMetricChart(canvas, seriesList, metricDef, hoverDistM
     xOf,
     mT,
     plotH,
-    strokeStyle: 'rgba(34, 211, 238, 0.30)',
-    textStyle: 'rgba(103, 232, 249, 0.78)',
+    theme,
+    strokeStyle: theme.compareCheckpointStroke,
+    textStyle: theme.compareCheckpointText,
     font: 'bold 9px system-ui, sans-serif',
     labelOffsetY: 10,
   });
@@ -264,12 +268,12 @@ export function drawCompareMetricChart(canvas, seriesList, metricDef, hoverDistM
 
     if (!item.attack.finished) {
       const lastPt = points[points.length - 1];
-      drawSeriesDot(ctx, xOf(lastPt.d), yOf(lastPt.v), 4, '#ef4444');
+      drawSeriesDot(ctx, xOf(lastPt.d), yOf(lastPt.v), 4, theme.dangerColor, theme.dotStroke);
     }
   }
 
   if (hoverDistM !== null && hoverDistM !== undefined) {
-    const { clampedD, hx } = drawHoverCrosshair(ctx, { distM: hoverDistM, xOf, mT, plotH });
+    const { clampedD, hx } = drawHoverCrosshair(ctx, { distM: hoverDistM, xOf, mT, plotH, theme });
     const basePt = baseItem ? sampleTelemetryAtDistance(baseItem.attack.telemetry, clampedD) : null;
     for (let i = visibleSeries.length - 1; i >= 0; i--) {
       const s = visibleSeries[i];
@@ -282,7 +286,7 @@ export function drawCompareMetricChart(canvas, seriesList, metricDef, hoverDistM
       } else {
         val = pt[metricDef.key];
       }
-      drawSeriesDot(ctx, hx, yOf(val), 4.2, s.color);
+      drawSeriesDot(ctx, hx, yOf(val), 4.2, s.color, theme.dotStroke);
     }
   }
 }
@@ -339,6 +343,7 @@ export function createCompareTab({ getParams, getSimResult, getSavedRuns, getAct
   }
 
   function buildResolvedSeries() {
+    const palette = getChartTheme().compareColors;
     for (const s of series) {
       if (s.source !== 'current' && !resolveSource(s.source)) {
         s.source = 'current';
@@ -357,7 +362,7 @@ export function createCompareTab({ getParams, getSimResult, getSavedRuns, getAct
           lap: lapIdx,
           lapLabel: LAP_LABELS[lapIdx],
           visible: s.visible,
-          color: COMPARE_COLORS[idx % COMPARE_COLORS.length],
+          color: palette[idx % palette.length],
           label: resolved.label,
           shortLabel: resolved.shortLabel,
           params: resolved.params,
@@ -396,10 +401,11 @@ export function createCompareTab({ getParams, getSimResult, getSavedRuns, getAct
   function renderSeriesControls() {
     const listEl = document.getElementById('compare-series-list');
     const canDelete = series.length > 1;
+    const palette = getChartTheme().compareColors;
 
     listEl.innerHTML = series
       .map((s, idx) => {
-        const color = COMPARE_COLORS[idx % COMPARE_COLORS.length];
+        const color = palette[idx % palette.length];
         const baseCell =
           idx === 0
             ? '<span class="series-base-badge">基準</span>'

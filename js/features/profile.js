@@ -3,6 +3,7 @@
 import { COURSE_POINTS, CHECKPOINTS, MAP_BOUNDS } from '../course-data.js';
 import {
   prepareCanvas,
+  getChartTheme,
   getCanvasCssWidth,
   sampleTelemetryAtDistance,
   getHoverDistanceFromEvent,
@@ -47,6 +48,7 @@ function heatColor(t) {
 // 2D Suzuka Circuit Map colored by speed or current
 export function drawTrackMap(canvas, attack, metric = 'speedKmh', hoverDistM = null) {
   const { ctx, w, h } = prepareCanvas(canvas);
+  const theme = getChartTheme();
   const compact = w < 520;
   const padX = compact ? 14 : 28;
   const padTop = compact ? 24 : 24;
@@ -69,7 +71,7 @@ export function drawTrackMap(canvas, attack, metric = 'speedKmh', hoverDistM = n
     else ctx.lineTo(px, py);
   });
   ctx.closePath();
-  ctx.strokeStyle = '#334155';
+  ctx.strokeStyle = theme.trackBase;
   ctx.lineWidth = 8;
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
@@ -102,13 +104,13 @@ export function drawTrackMap(canvas, attack, metric = 'speedKmh', hoverDistM = n
       const ly = toY(last.y);
       ctx.beginPath();
       ctx.arc(lx, ly, 7, 0, Math.PI * 2);
-      ctx.fillStyle = '#ef4444';
+      ctx.fillStyle = theme.dangerColor;
       ctx.fill();
       ctx.strokeStyle = '#ffffff';
       ctx.lineWidth = 2;
       ctx.stroke();
 
-      ctx.fillStyle = '#fca5a5';
+      ctx.fillStyle = theme.dangerText;
       ctx.font = 'bold 11px system-ui, sans-serif';
       ctx.fillText(`電欠 ${attack.distM}m`, lx + 10, ly - 6);
     }
@@ -119,13 +121,13 @@ export function drawTrackMap(canvas, attack, metric = 'speedKmh', hoverDistM = n
     const cy = toY(cp.y);
     ctx.beginPath();
     ctx.arc(cx, cy, 5.5, 0, Math.PI * 2);
-    ctx.fillStyle = '#22d3ee';
+    ctx.fillStyle = theme.checkpointFill;
     ctx.fill();
-    ctx.strokeStyle = '#0f172a';
+    ctx.strokeStyle = theme.checkpointRing;
     ctx.lineWidth = 1.8;
     ctx.stroke();
 
-    ctx.fillStyle = '#67e8f9';
+    ctx.fillStyle = theme.checkpointText;
     ctx.font = compact ? 'bold 9px system-ui, sans-serif' : 'bold 10px system-ui, sans-serif';
     ctx.textAlign = 'center';
     const yOff = cp.short === '8' || cp.short === '14' ? 14 : -9;
@@ -139,14 +141,14 @@ export function drawTrackMap(canvas, attack, metric = 'speedKmh', hoverDistM = n
       const hy = toY(hoverPt.y);
       ctx.beginPath();
       ctx.arc(hx, hy, 11, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(248, 250, 252, 0.25)';
+      ctx.fillStyle = theme.hoverHalo;
       ctx.fill();
 
       ctx.beginPath();
       ctx.arc(hx, hy, 5.5, 0, Math.PI * 2);
-      ctx.fillStyle = '#f8fafc';
+      ctx.fillStyle = theme.hoverDotFill;
       ctx.fill();
-      ctx.strokeStyle = '#0284c7';
+      ctx.strokeStyle = theme.hoverDotStroke;
       ctx.lineWidth = 2.2;
       ctx.stroke();
 
@@ -160,15 +162,15 @@ export function drawTrackMap(canvas, attack, metric = 'speedKmh', hoverDistM = n
       let by = hy - th - 8;
       if (by < 8) by = hy + 12;
 
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
-      ctx.strokeStyle = 'rgba(56, 189, 248, 0.75)';
+      ctx.fillStyle = theme.hoverTagBg;
+      ctx.strokeStyle = theme.hoverTagBorder;
       ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.roundRect(bx, by, tw, th, 5);
       ctx.fill();
       ctx.stroke();
 
-      ctx.fillStyle = '#f8fafc';
+      ctx.fillStyle = theme.hoverTagText;
       ctx.textAlign = 'left';
       ctx.fillText(tag, bx + 6, by + 13.5);
     }
@@ -184,7 +186,7 @@ export function drawTrackMap(canvas, attack, metric = 'speedKmh', hoverDistM = n
   ctx.fillStyle = grad;
   ctx.fillRect(barX, barY, barW, 7);
 
-  ctx.fillStyle = '#94a3b8';
+  ctx.fillStyle = theme.axisText;
   ctx.font = compact ? '9.5px system-ui, sans-serif' : '10px system-ui, sans-serif';
   const unit = metric === 'speedKmh' ? 'km/h' : 'A';
   ctx.textAlign = 'left';
@@ -192,7 +194,7 @@ export function drawTrackMap(canvas, attack, metric = 'speedKmh', hoverDistM = n
   ctx.textAlign = 'right';
   ctx.fillText(`${maxVal.toFixed(1)} ${unit}`, barX + barW, barY - 3);
   ctx.textAlign = 'left';
-  ctx.fillStyle = '#cbd5e1';
+  ctx.fillStyle = theme.subTitleText;
   if (compact) {
     ctx.fillText('鈴鹿 5,807m（水色点: 計測地点）', padX, 14);
   } else {
@@ -204,6 +206,7 @@ export function drawTrackMap(canvas, attack, metric = 'speedKmh', hoverDistM = n
 // Distance-based telemetry chart: elevation background + speed + current + hover crosshair
 export function drawTelemetryChart(canvas, attack, hoverDistM = null) {
   const { ctx, w, h } = prepareCanvas(canvas);
+  const theme = getChartTheme();
   const compact = w < 520;
   const margins = getTelemetryMargins(w);
   const mL = margins.left;
@@ -213,14 +216,15 @@ export function drawTelemetryChart(canvas, attack, hoverDistM = null) {
   const plotW = w - mL - mR;
   const plotH = h - mT - mB;
 
-  const xOf = drawDistanceGrid(ctx, { h, mL, mT, plotW, plotH, labelBottomOffset: 8 });
+  const xOf = drawDistanceGrid(ctx, { h, mL, mT, plotW, plotH, labelBottomOffset: 8, theme });
   drawElevationBackground(ctx, {
     xOf,
     mT,
     plotH,
     heightRatio: 0.65,
-    fillStyle: 'rgba(148, 163, 184, 0.15)',
-    strokeStyle: 'rgba(148, 163, 184, 0.45)',
+    theme,
+    fillStyle: theme.elevationFill,
+    strokeStyle: theme.elevationStroke,
   });
 
   const tel = attack?.telemetry || [];
@@ -235,34 +239,34 @@ export function drawTelemetryChart(canvas, attack, hoverDistM = null) {
   for (let i = 0; i <= 4; i++) {
     const frac = i / 4;
     const y = mT + plotH - frac * plotH;
-    ctx.strokeStyle = 'rgba(148, 163, 184, 0.12)';
+    ctx.strokeStyle = theme.gridLight;
     ctx.beginPath();
     ctx.moveTo(mL, y);
     ctx.lineTo(mL + plotW, y);
     ctx.stroke();
 
-    ctx.fillStyle = '#38bdf8';
+    ctx.fillStyle = theme.speedColor;
     ctx.textAlign = 'right';
     ctx.fillText(`${Math.round(maxSpeed * frac)}`, mL - 6, y + 3);
 
-    ctx.fillStyle = '#f59e0b';
+    ctx.fillStyle = theme.currentColor;
     ctx.textAlign = 'left';
     ctx.fillText(`${(maxCurr * frac).toFixed(0)}`, mL + plotW + 6, y + 3);
   }
 
   ctx.textAlign = 'left';
-  ctx.fillStyle = '#38bdf8';
+  ctx.fillStyle = theme.speedColor;
   if (compact) {
     ctx.fillText('速度[km/h]', mL, 14);
-    ctx.fillStyle = '#f59e0b';
+    ctx.fillStyle = theme.currentColor;
     ctx.fillText('電流[A]', mL + 66, 14);
-    ctx.fillStyle = '#94a3b8';
+    ctx.fillStyle = theme.axisText;
     ctx.fillText('標高(背景)', mL + 114, 14);
   } else {
     ctx.fillText('速度 [km/h]', mL, 14);
-    ctx.fillStyle = '#f59e0b';
+    ctx.fillStyle = theme.currentColor;
     ctx.fillText('電流 [A]', mL + 78, 14);
-    ctx.fillStyle = '#94a3b8';
+    ctx.fillStyle = theme.axisText;
     ctx.fillText('背景: 標高 (18〜58m)', mL + 136, 14);
   }
 
@@ -274,7 +278,7 @@ export function drawTelemetryChart(canvas, attack, hoverDistM = null) {
     if (idx === 0) ctx.moveTo(x, y);
     else ctx.lineTo(x, y);
   });
-  ctx.strokeStyle = 'rgba(245, 158, 11, 0.85)';
+  ctx.strokeStyle = theme.currentStroke;
   ctx.lineWidth = 1.6;
   ctx.stroke();
 
@@ -286,18 +290,18 @@ export function drawTelemetryChart(canvas, attack, hoverDistM = null) {
     if (idx === 0) ctx.moveTo(x, y);
     else ctx.lineTo(x, y);
   });
-  ctx.strokeStyle = '#38bdf8';
+  ctx.strokeStyle = theme.speedColor;
   ctx.lineWidth = 2.2;
   ctx.stroke();
 
-  drawCheckpointLines(ctx, { xOf, mT, plotH });
+  drawCheckpointLines(ctx, { xOf, mT, plotH, theme });
 
   if (hoverDistM !== null && hoverDistM !== undefined) {
-    const { clampedD, hx } = drawHoverCrosshair(ctx, { distM: hoverDistM, xOf, mT, plotH });
+    const { clampedD, hx } = drawHoverCrosshair(ctx, { distM: hoverDistM, xOf, mT, plotH, theme });
     const pt = sampleTelemetryAtDistance(tel, clampedD);
     if (pt) {
-      drawSeriesDot(ctx, hx, yCurr(pt.currentA), 4, '#f59e0b');
-      drawSeriesDot(ctx, hx, ySpeed(pt.speedKmh), 4.5, '#38bdf8');
+      drawSeriesDot(ctx, hx, yCurr(pt.currentA), 4, theme.currentColor, theme.dotStroke);
+      drawSeriesDot(ctx, hx, ySpeed(pt.speedKmh), 4.5, theme.speedColor, theme.dotStroke);
     }
   }
 }
@@ -334,6 +338,7 @@ export function createProfileTab({ getSimResult, getActivePresetId }) {
         <div class="text-muted">電欠停止地点 (${attack.distM.toLocaleString()} m) より先です</div>
       `;
     } else {
+      const theme = getChartTheme();
       const gradeSign = pt.gradePct > 0 ? '+' : '';
       tooltip.innerHTML = `
         <div class="chart-tooltip-head">
@@ -343,9 +348,9 @@ export function createProfileTab({ getSimResult, getActivePresetId }) {
         <div class="chart-tooltip-grid">
           <span class="chart-tooltip-label">標高 / 勾配</span>
           <span class="chart-tooltip-val">${pt.elev.toFixed(1)} m (${gradeSign}${pt.gradePct.toFixed(1)}%)</span>
-          <span class="chart-tooltip-label"><span class="tooltip-dot" style="background:#38bdf8;"></span>速度</span>
+          <span class="chart-tooltip-label"><span class="tooltip-dot" style="background:${theme.speedColor};"></span>速度</span>
           <span class="chart-tooltip-val">${pt.speedKmh.toFixed(1)} km/h</span>
-          <span class="chart-tooltip-label"><span class="tooltip-dot" style="background:#f59e0b;"></span>電流</span>
+          <span class="chart-tooltip-label"><span class="tooltip-dot" style="background:${theme.currentColor};"></span>電流</span>
           <span class="chart-tooltip-val">${pt.currentA.toFixed(2)} A</span>
           <span class="chart-tooltip-label">電圧 / 電力</span>
           <span class="chart-tooltip-val">${pt.voltageV.toFixed(1)} V / ${pt.powerW.toFixed(0)} W</span>

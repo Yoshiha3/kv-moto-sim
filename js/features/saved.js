@@ -2,7 +2,7 @@
 
 import { ROAD_CONDITIONS, simulateRace } from '../physics.js';
 import { getPresetById, normalizePresetParams } from '../presets.js';
-import { prepareCanvas } from '../chart-core.js';
+import { prepareCanvas, getChartTheme } from '../chart-core.js';
 import { formatTime, escapeHtml, shortenLabel } from '../format.js';
 import {
   downloadTelemetryCsv,
@@ -108,9 +108,10 @@ export function getStorageStats() {
 
 export function drawSavedComparisonChart(canvas, runs) {
   const { ctx, w, h } = prepareCanvas(canvas);
+  const theme = getChartTheme();
   const compact = w < 520;
   if (!runs.length) {
-    ctx.fillStyle = '#94a3b8';
+    ctx.fillStyle = theme.axisText;
     ctx.font = compact ? '11.5px system-ui, sans-serif' : '13px system-ui, sans-serif';
     ctx.textAlign = 'center';
     if (compact) {
@@ -135,7 +136,7 @@ export function drawSavedComparisonChart(canvas, runs) {
     ...shown.map(r => r.summary.totalSec || r.attacks.reduce((s, a) => s + (a.timeSec || 600), 0))
   );
 
-  const colors = ['#38bdf8', '#818cf8', '#f59e0b'];
+  const colors = theme.lapBarColors;
   const labels = ['1st', '2nd', '3rd'];
   ctx.font = compact ? '10px system-ui, sans-serif' : '11px system-ui, sans-serif';
   const legendGap = compact ? 44 : 56;
@@ -143,7 +144,7 @@ export function drawSavedComparisonChart(canvas, runs) {
     const lx = mL + i * legendGap;
     ctx.fillStyle = colors[i];
     ctx.fillRect(lx, 6, 10, 10);
-    ctx.fillStyle = '#cbd5e1';
+    ctx.fillStyle = theme.subTitleText;
     ctx.textAlign = 'left';
     ctx.fillText(lb, lx + 14, 15);
   });
@@ -152,7 +153,7 @@ export function drawSavedComparisonChart(canvas, runs) {
     const y = mT + idx * rowH;
     const barH = Math.max(14, rowH - 10);
 
-    ctx.fillStyle = '#e2e8f0';
+    ctx.fillStyle = theme.titleText;
     ctx.textAlign = 'right';
     ctx.font = compact ? '10px system-ui, sans-serif' : '11px system-ui, sans-serif';
     const shortName = shortenLabel(run.name, compact ? 7 : 14);
@@ -167,15 +168,15 @@ export function drawSavedComparisonChart(canvas, runs) {
         ctx.fillRect(cx, y + 2, Math.max(1, bw - 1), barH);
         cx += bw;
       });
-      ctx.fillStyle = '#f8fafc';
+      ctx.fillStyle = theme.strongText;
       ctx.textAlign = 'left';
       ctx.fillText(run.summary.totalStr, cx + 8, y + barH * 0.72);
     } else {
-      ctx.fillStyle = 'rgba(239, 68, 68, 0.35)';
+      ctx.fillStyle = theme.dangerFill;
       ctx.fillRect(mL, y + 2, plotW * 0.65, barH);
-      ctx.strokeStyle = '#ef4444';
+      ctx.strokeStyle = theme.dangerColor;
       ctx.strokeRect(mL, y + 2, plotW * 0.65, barH);
-      ctx.fillStyle = '#fca5a5';
+      ctx.fillStyle = theme.dangerText;
       ctx.textAlign = 'left';
       ctx.fillText(run.summary.totalStr, mL + 8, y + barH * 0.72);
     }

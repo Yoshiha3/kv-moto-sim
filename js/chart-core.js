@@ -2,6 +2,94 @@
 // Hides high-DPI scaling, Suzuka distance/elevation geometry, and coordinate conversion.
 
 import { COURSE_LENGTH_M, COURSE_POINTS, CHECKPOINTS } from './course-data.js';
+import { getResolvedTheme } from './theme.js';
+
+export const CHART_THEMES = Object.freeze({
+  dark: Object.freeze({
+    grid: 'rgba(148, 163, 184, 0.14)',
+    gridLight: 'rgba(148, 163, 184, 0.12)',
+    axisText: '#94a3b8',
+    titleText: '#e2e8f0',
+    subTitleText: '#cbd5e1',
+    strongText: '#f8fafc',
+    elevationFill: 'rgba(148, 163, 184, 0.15)',
+    elevationStroke: 'rgba(148, 163, 184, 0.45)',
+    compareElevationFill: 'rgba(148, 163, 184, 0.10)',
+    checkpointStroke: 'rgba(34, 211, 238, 0.42)',
+    checkpointText: '#67e8f9',
+    compareCheckpointStroke: 'rgba(34, 211, 238, 0.30)',
+    compareCheckpointText: 'rgba(103, 232, 249, 0.78)',
+    crosshair: 'rgba(226, 232, 240, 0.7)',
+    zeroLine: 'rgba(226, 232, 240, 0.45)',
+    dotStroke: '#f8fafc',
+    trackBase: '#334155',
+    checkpointFill: '#22d3ee',
+    checkpointRing: '#0f172a',
+    hoverHalo: 'rgba(248, 250, 252, 0.25)',
+    hoverDotFill: '#f8fafc',
+    hoverDotStroke: '#0284c7',
+    hoverTagBg: 'rgba(15, 23, 42, 0.92)',
+    hoverTagBorder: 'rgba(56, 189, 248, 0.75)',
+    hoverTagText: '#f8fafc',
+    speedColor: '#38bdf8',
+    currentColor: '#f59e0b',
+    currentStroke: 'rgba(245, 158, 11, 0.85)',
+    officialStroke: 'rgba(16, 185, 129, 0.75)',
+    officialText: '#34d399',
+    highlightPoint: '#f59e0b',
+    highlightPointStroke: '#ffffff',
+    highlightPointText: '#fde68a',
+    dangerColor: '#ef4444',
+    dangerText: '#fca5a5',
+    dangerFill: 'rgba(239, 68, 68, 0.35)',
+    lapBarColors: Object.freeze(['#38bdf8', '#818cf8', '#f59e0b']),
+    compareColors: Object.freeze(['#38bdf8', '#f59e0b', '#34d399', '#f472b6']),
+  }),
+  light: Object.freeze({
+    grid: 'rgba(15, 23, 42, 0.10)',
+    gridLight: 'rgba(15, 23, 42, 0.08)',
+    axisText: '#64748b',
+    titleText: '#0f172a',
+    subTitleText: '#334155',
+    strongText: '#0f172a',
+    elevationFill: 'rgba(100, 116, 139, 0.14)',
+    elevationStroke: 'rgba(100, 116, 139, 0.42)',
+    compareElevationFill: 'rgba(100, 116, 139, 0.10)',
+    checkpointStroke: 'rgba(8, 145, 178, 0.40)',
+    checkpointText: '#0e7490',
+    compareCheckpointStroke: 'rgba(8, 145, 178, 0.28)',
+    compareCheckpointText: 'rgba(14, 116, 144, 0.85)',
+    crosshair: 'rgba(15, 23, 42, 0.55)',
+    zeroLine: 'rgba(15, 23, 42, 0.35)',
+    dotStroke: '#ffffff',
+    trackBase: '#cbd5e1',
+    checkpointFill: '#06b6d4',
+    checkpointRing: '#ffffff',
+    hoverHalo: 'rgba(2, 132, 199, 0.20)',
+    hoverDotFill: '#ffffff',
+    hoverDotStroke: '#0284c7',
+    hoverTagBg: 'rgba(255, 255, 255, 0.95)',
+    hoverTagBorder: 'rgba(2, 132, 199, 0.6)',
+    hoverTagText: '#0f172a',
+    speedColor: '#0284c7',
+    currentColor: '#d97706',
+    currentStroke: 'rgba(217, 119, 6, 0.90)',
+    officialStroke: 'rgba(5, 150, 105, 0.78)',
+    officialText: '#059669',
+    highlightPoint: '#d97706',
+    highlightPointStroke: '#ffffff',
+    highlightPointText: '#b45309',
+    dangerColor: '#dc2626',
+    dangerText: '#dc2626',
+    dangerFill: 'rgba(220, 38, 38, 0.16)',
+    lapBarColors: Object.freeze(['#0284c7', '#6366f1', '#d97706']),
+    compareColors: Object.freeze(['#0284c7', '#d97706', '#059669', '#db2777']),
+  }),
+});
+
+export function getChartTheme(theme = getResolvedTheme()) {
+  return theme === 'light' ? CHART_THEMES.light : CHART_THEMES.dark;
+}
 
 export function prepareCanvas(canvas) {
   const rect = canvas.getBoundingClientRect();
@@ -108,10 +196,10 @@ export function createDistanceXScale(mL, plotW) {
   return d => mL + (d / COURSE_LENGTH_M) * plotW;
 }
 
-export function drawDistanceGrid(ctx, { h, mL, mT, plotW, plotH, labelBottomOffset = 8 }) {
+export function drawDistanceGrid(ctx, { h, mL, mT, plotW, plotH, labelBottomOffset = 8, theme = getChartTheme() }) {
   const xOf = createDistanceXScale(mL, plotW);
   const compact = plotW < 340;
-  ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
+  ctx.strokeStyle = theme.grid;
   ctx.lineWidth = 1;
   ctx.font = compact ? '9.5px system-ui, sans-serif' : '10px system-ui, sans-serif';
   ctx.textAlign = 'center';
@@ -121,11 +209,11 @@ export function drawDistanceGrid(ctx, { h, mL, mT, plotW, plotH, labelBottomOffs
     ctx.moveTo(x, mT);
     ctx.lineTo(x, mT + plotH);
     ctx.stroke();
-    ctx.fillStyle = '#94a3b8';
+    ctx.fillStyle = theme.axisText;
     const label = compact ? (km === 0 ? '0' : `${km}k`) : `${km}km`;
     ctx.fillText(label, x, h - labelBottomOffset);
   }
-  ctx.fillStyle = '#94a3b8';
+  ctx.fillStyle = theme.axisText;
   ctx.fillText(compact ? '5.8k' : '5.8km', xOf(COURSE_LENGTH_M), h - labelBottomOffset);
   return xOf;
 }
@@ -135,7 +223,8 @@ export function drawElevationBackground(ctx, {
   mT,
   plotH,
   heightRatio = 0.65,
-  fillStyle = 'rgba(148, 163, 184, 0.15)',
+  theme = getChartTheme(),
+  fillStyle = theme.elevationFill,
   strokeStyle = null,
 }) {
   const elevMin = 10;
@@ -162,8 +251,9 @@ export function drawCheckpointLines(ctx, {
   xOf,
   mT,
   plotH,
-  strokeStyle = 'rgba(34, 211, 238, 0.42)',
-  textStyle = '#67e8f9',
+  theme = getChartTheme(),
+  strokeStyle = theme.checkpointStroke,
+  textStyle = theme.checkpointText,
   font = 'bold 9.5px system-ui, sans-serif',
   labelOffsetY = 11,
 }) {
@@ -185,11 +275,11 @@ export function drawCheckpointLines(ctx, {
   ctx.restore();
 }
 
-export function drawHoverCrosshair(ctx, { distM, xOf, mT, plotH }) {
+export function drawHoverCrosshair(ctx, { distM, xOf, mT, plotH, theme = getChartTheme() }) {
   const clampedD = Math.max(0, Math.min(COURSE_LENGTH_M, distM));
   const hx = xOf(clampedD);
   ctx.save();
-  ctx.strokeStyle = 'rgba(226, 232, 240, 0.7)';
+  ctx.strokeStyle = theme.crosshair;
   ctx.lineWidth = 1;
   ctx.setLineDash([4, 3]);
   ctx.beginPath();
@@ -200,12 +290,12 @@ export function drawHoverCrosshair(ctx, { distM, xOf, mT, plotH }) {
   return { clampedD, hx };
 }
 
-export function drawSeriesDot(ctx, x, y, radius, fillColor) {
+export function drawSeriesDot(ctx, x, y, radius, fillColor, strokeColor = getChartTheme().dotStroke) {
   ctx.beginPath();
   ctx.arc(x, y, radius, 0, Math.PI * 2);
   ctx.fillStyle = fillColor;
   ctx.fill();
-  ctx.strokeStyle = '#f8fafc';
+  ctx.strokeStyle = strokeColor;
   ctx.lineWidth = 1.5;
   ctx.stroke();
 }
