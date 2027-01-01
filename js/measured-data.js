@@ -91,7 +91,9 @@ export function normalizeMeasuredAttack(raw, lapNumber) {
   }
 
   const checkpoints = CHECKPOINTS.map((meta, idx) => {
-    const matched = byPost.get(meta.post) || byShort.get(meta.short) || rawCps[idx] || null;
+    const positional = rawCps[idx];
+    const positionalAllowed = positional && !positional.post && !positional.short;
+    const matched = byPost.get(meta.post) || byShort.get(meta.short) || (positionalAllowed ? positional : null);
     return {
       post: meta.post,
       short: meta.short,
