@@ -4,7 +4,7 @@ import { ROAD_CONDITIONS, simulateRace } from '../physics.js';
 import { getPresetById, normalizePresetParams } from '../presets.js';
 import { adaptMeasuredRun } from '../run-adapter.js';
 import { prepareCanvas, getChartTheme } from '../chart-core.js';
-import { formatTime, escapeHtml, shortenLabel } from '../format.js';
+import { formatTime, escapeHtml } from '../format.js';
 import {
   downloadTelemetryCsv,
   downloadSavedSummaryCsv,
@@ -131,6 +131,37 @@ export function getStorageStats() {
   }
 }
 
+export function fitLabelWithSuffix(ctx, name, suffix, maxWidth) {
+  const safeName = String(name || '');
+  const safeSuffix = String(suffix || '');
+  const full = `${safeName}${safeSuffix}`;
+  if (ctx.measureText(full).width <= maxWidth) return full;
+
+  const avail = maxWidth - ctx.measureText(safeSuffix).width;
+  if (avail <= ctx.measureText('…').width) {
+    let s = full;
+    while (s.length > 1 && ctx.measureText(`${s}…`).width > maxWidth) {
+      s = s.slice(0, -1);
+    }
+    return `${s}…`;
+  }
+
+  let lo = 1;
+  let hi = safeName.length;
+  let best = '…';
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    const candidate = `${safeName.slice(0, mid)}…`;
+    if (ctx.measureText(candidate).width <= avail) {
+      best = candidate;
+      lo = mid + 1;
+    } else {
+      hi = mid - 1;
+    }
+  }
+  return `${best}${safeSuffix}`;
+}
+
 export function drawSavedComparisonChart(canvas, runs) {
   const { ctx, w, h } = prepareCanvas(canvas);
   const theme = getChartTheme();
@@ -141,16 +172,26 @@ export function drawSavedComparisonChart(canvas, runs) {
     ctx.textAlign = 'center';
     if (compact) {
       ctx.fillText('まだ保存された結果がありません。', w / 2, h / 2 - 8);
-      ctx.fillText('「条件設定」下部の保存ボタンで記録できます。', w / 2, h / 2 + 12);
+      ctx.fillText('「データ作成」下部の「保存」で記録できます。', w / 2, h / 2 + 12);
     } else {
-      ctx.fillText('まだ保存された結果がありません。左パネルの「この結果を保存」で記録すると比較できます。', w / 2, h / 2);
+      ctx.fillText('まだ保存された結果がありません。データ作成「シミュレート」下部の「保存」で記録できます。', w / 2, h / 2);
     }
     return;
   }
 
   const shown = runs.slice(0, 8);
-  const mL = compact ? Math.max(92, Math.min(118, Math.round(w * 0.34))) : 140;
-  const mR = compact ? 64 : 86;
+  const labelFont = compact ? '10px system-ui, sans-serif' : '11px system-ui, sans-serif';
+  ctx.font = labelFont;
+
+  const suffixOf = run => (compact ? ` (${run.summary.totalMassKg}k)` : ` (${run.summary.totalMassKg}kg)`);
+  const measuredMaxL = Math.max(...shown.map(r => ctx.measureText(`${r.name}${suffixOf(r)}`).width));
+  const minLeft = compact ? 96 : 140;
+  const maxLeft = compact ? Math.min(148, Math.round(w * 0.40)) : Math.min(230, Math.round(w * 0.34));
+  const mL = Math.max(minLeft, Math.min(maxLeft, Math.ceil(measuredMaxL) + 18));
+  const maxLabelW = Math.max(40, mL - 16);
+
+  const measuredMaxR = Math.max(...shown.map(r => ctx.measureText(r.summary.totalStr || '').width));
+  const mR = Math.max(compact ? 64 : 86, Math.min(compact ? 112 : 156, Math.ceil(measuredMaxR) + 16));
   const mT = 24;
   const mB = 16;
   const plotW = Math.max(60, w - mL - mR);
@@ -163,7 +204,7 @@ export function drawSavedComparisonChart(canvas, runs) {
 
   const colors = theme.lapBarColors;
   const labels = ['1st', '2nd', '3rd'];
-  ctx.font = compact ? '10px system-ui, sans-serif' : '11px system-ui, sans-serif';
+  ctx.font = labelFont;
   const legendGap = compact ? 44 : 56;
   labels.forEach((lb, i) => {
     const lx = mL + i * legendGap;
@@ -180,10 +221,9 @@ export function drawSavedComparisonChart(canvas, runs) {
 
     ctx.fillStyle = theme.titleText;
     ctx.textAlign = 'right';
-    ctx.font = compact ? '10px system-ui, sans-serif' : '11px system-ui, sans-serif';
-    const shortName = shortenLabel(run.name, compact ? 7 : 14);
-    const massSuffix = compact ? `${run.summary.totalMassKg}k` : `${run.summary.totalMassKg}kg`;
-    ctx.fillText(`${shortName} (${massSuffix})`, mL - 8, y + barH * 0.72);
+    ctx.font = labelFont;
+    const labelText = fitLabelWithSuffix(ctx, run.name, suffixOf(run), maxLabelW);
+    ctx.fillText(labelText, mL - 8, y + barH * 0.72);
 
     let cx = mL;
     if (run.summary.allFinished) {
@@ -240,7 +280,7 @@ export function createSavedTab({
 
     if (!measList.length) {
       tbody.innerHTML =
-        '<tr><td colspan="5" class="table-empty-cell">保存された実測データはありません。左サイドバーの「実測入力」タブから登録できます。</td></tr>';
+        '<tr><td colspan="5" class="table-empty-cell">保存された実測データはありません。「データ作成」の「実測入力」下部の「保存」で登録できます。</td></tr>';
       return;
     }
 
@@ -288,7 +328,7 @@ export function createSavedTab({
     if (tbody) {
       if (!runs.length) {
         tbody.innerHTML =
-          '<tr><td colspan="6" class="table-empty-cell">保存されたシミュレーション結果はありません。左サイドバーの「シミュレート」タブ下部から保存できます。</td></tr>';
+          '<tr><td colspan="6" class="table-empty-cell">保存されたシミュレーション結果はありません。「データ作成」の「シミュレート」下部の「保存」で記録できます。</td></tr>';
       } else {
         tbody.innerHTML = runs
           .map(r => {
@@ -407,7 +447,7 @@ export function createSavedTab({
 
     document.getElementById('btn-clear-saved')?.addEventListener('click', () => {
       if (!runs.length) return;
-      if (!window.confirm('localStorageに一時保存されている全シミュレーション結果を削除しますか？')) return;
+      if (!window.confirm('保存されている全シミュレーション結果を削除しますか？')) return;
       runs = clearRuns();
       render();
       onRunsChanged?.();

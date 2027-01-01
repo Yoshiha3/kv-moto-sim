@@ -16,6 +16,7 @@ import {
   deleteRun,
   clearRuns,
   getStorageStats,
+  fitLabelWithSuffix,
   drawSavedComparisonChart,
 } from '../js/features/saved.js';
 import { TELEMETRY_MARGINS, getTelemetryMargins, drawTrackMap, drawTelemetryChart } from '../js/features/profile.js';
@@ -162,6 +163,17 @@ describe('feature: saved runs persistence boundaries', () => {
       storage.setQuotaFail(true);
       assert.equal(saveRun('Fail', ev2026Sim).ok, false);
     });
+  });
+
+  it('fitLabelWithSuffix truncates long names by measured pixel width without clipping suffix', () => {
+    const mockCtx = createMockCanvas(400, 200).getContext();
+    const fitted = fitLabelWithSuffix(mockCtx, '近大高専ソーラーカー・EV部 2026軽量化テスト案', ' (72kg)', 96);
+    assert.ok(fitted.endsWith(' (72kg)'));
+    assert.ok(fitted.includes('…'));
+    assert.ok(mockCtx.measureText(fitted).width <= 96);
+
+    const short = fitLabelWithSuffix(mockCtx, 'EV案', ' (72kg)', 120);
+    assert.equal(short, 'EV案 (72kg)');
   });
 });
 
