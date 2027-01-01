@@ -331,42 +331,31 @@ export function createSavedTab({
     renderMeasuredTable();
   }
 
-  function saveCurrentFromSidebar() {
+  function saveCurrentFromSidebar(customName = '') {
     const simResult = getSimResult();
-    if (!simResult) return null;
+    if (!simResult) return { ok: false, entry: null, message: '' };
     const params = getParams();
-    const input = document.getElementById('input-save-name');
     const activePreset = getPresetById(getActivePresetId());
     const roadLabel = (ROAD_CONDITIONS[params.roadCondition] || ROAD_CONDITIONS.dry).label;
     const baseLabel = activePreset ? activePreset.name.split(' ')[0] : '条件';
     const autoName = `${baseLabel} ${simResult.totalMassKg}kg ${params.ambientTempC}℃/${roadLabel}`;
-    const name = (input?.value || '').trim() || autoName;
+    const name = (customName || '').trim() || autoName;
     const { ok, entry, runs: nextRuns } = saveRun(name, simResult);
     runs = nextRuns;
     const stats = getStorageStats();
     updateBadge();
-    const fb = document.getElementById('save-feedback');
-    if (fb) {
-      fb.textContent = ok
-        ? `「${name}」を保存しました（計${stats.count}件）`
-        : '保存に失敗しました（ブラウザ容量上限を確認してください）';
-    }
-    if (input) input.value = '';
     onRunsChanged?.();
-    return ok ? entry : null;
+    return {
+      ok,
+      entry: ok ? entry : null,
+      message: ok
+        ? `「${name}」を保存しました（計${stats.count}件）`
+        : '保存に失敗しました（ブラウザ容量上限を確認してください）',
+    };
   }
 
   function init() {
     updateBadge();
-
-    document.getElementById('btn-save-run')?.addEventListener('click', () => {
-      saveCurrentFromSidebar();
-    });
-
-    document.getElementById('btn-save-run-and-view')?.addEventListener('click', () => {
-      const entry = saveCurrentFromSidebar();
-      if (entry) onViewSource?.(`saved:${entry.id}`);
-    });
 
     document.getElementById('tbody-saved')?.addEventListener('click', e => {
       const btn = e.target.closest('button[data-act]');
@@ -382,8 +371,6 @@ export function createSavedTab({
       } else if (act === 'load') {
         const restored = normalizePresetParams(target.params, target.params?.presetId);
         onLoadParams?.(restored, target.name);
-        const fb = document.getElementById('save-feedback');
-        if (fb) fb.textContent = `「${target.name}」の条件をサイドバーに復元しました`;
       } else if (act === 'csv') {
         const normalized = normalizePresetParams(target.params, target.params?.presetId);
         const rerun = simulateRace(normalized, { recordTelemetry: true });
@@ -431,6 +418,7 @@ export function createSavedTab({
     init,
     render,
     updateBadge,
+    saveCurrentFromSidebar,
     reload() {
       runs = loadSavedRuns();
       updateBadge();

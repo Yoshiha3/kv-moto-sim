@@ -38,6 +38,7 @@ const state = {
   weightSource: LIVE_SIM_KEY,
   activePresetId: initialPreset.id,
   params: initialPreset.params,
+  simDraftName: '',
   simResult: null,
   visualSimRun: null,
   pendingImport: null,
@@ -110,6 +111,9 @@ const measuredPanel = createMeasuredPanel({
   onDraftChanged() {
     refreshSourcePickers();
     updateSidebarHeaderStatus();
+    if (state.sidebarTab === 'measured') {
+      syncSidebarSaveFooter({ syncInputValue: false });
+    }
     if (state.mainTab === 'profile' && state.profileSource === LIVE_MEASURED_KEY) {
       renderProfileTabView();
     } else if (state.mainTab === 'compare') {
@@ -120,17 +124,17 @@ const measuredPanel = createMeasuredPanel({
     savedTab.updateBadge();
     refreshSourcePickers();
     renderActiveMainTab();
+    if (state.sidebarTab === 'measured') {
+      syncSidebarSaveFooter({ syncInputValue: true });
+    }
   },
-  onSaveAndView(measuredId, lapIdx) {
-    state.profileSource = `measured:${measuredId}`;
-    profileTab.setActiveLap(lapIdx);
-    switchMainTab('profile');
-    setMobileDrawerOpen(false);
+  onStatusChanged() {
+    if (state.sidebarTab === 'measured') {
+      syncSidebarSaveFooter({ syncInputValue: false });
+    }
   },
-  onCompareMeasured(measuredId, lapIdx) {
-    compareTab.compareMeasuredWithCurrent(measuredId, lapIdx);
-    switchMainTab('compare');
-    setMobileDrawerOpen(false);
+  onFeedback(text, isError) {
+    setSidebarSaveFeedback(text, isError);
   },
   onEditLapChanged(lapIdx) {
     if (state.profileSource === LIVE_MEASURED_KEY) {
@@ -174,15 +178,18 @@ const savedTab = createSavedTab({
     switchMainTab('profile');
     setMobileDrawerOpen(false);
   },
-  onLoadParams(restored) {
+  onLoadParams(restored, name) {
     if (getPresetById(restored.presetId)) {
       state.activePresetId = restored.presetId;
     }
     state.params = restored;
+    state.simDraftName = name || '';
     controls.syncFromParams({ clearFeedback: true });
     switchSidebarTab('sim');
+    setSidebarSaveFeedback(`「${name}」の条件をサイドバーに復元しました`);
     recomputeAndRender();
     if (isMobileDrawerViewport()) setMobileDrawerOpen(true);
+    else if (state.sidebarCollapsed) setDesktopSidebarCollapsed(false);
   },
   onCompareRun(runId) {
     compareTab.addSavedRun(runId);
@@ -191,6 +198,7 @@ const savedTab = createSavedTab({
   onEditMeasured(id) {
     measuredPanel.selectRunById(id);
     switchSidebarTab('measured');
+    syncSidebarSaveFooter({ syncInputValue: true });
     if (isMobileDrawerViewport()) setMobileDrawerOpen(true);
     else if (state.sidebarCollapsed) setDesktopSidebarCollapsed(false);
   },
@@ -424,6 +432,68 @@ function scheduleRecompute(defer = false) {
   });
 }
 
+// --- Unified Sidebar Save Footer ---
+function setSidebarSaveFeedback(text = '', isError = false) {
+  const el = document.getElementById('sidebar-save-feedback');
+  if (!el) return;
+  el.textContent = text;
+  el.classList.toggle('text-danger', Boolean(isError));
+}
+
+function syncSidebarSaveFooter({ syncInputValue = true } = {}) {
+  const labelEl = document.getElementById('sidebar-save-label');
+  const statusEl = document.getElementById('sidebar-save-status');
+  const inputEl = document.getElementById('input-sidebar-save-name');
+  if (!labelEl || !statusEl || !inputEl) return;
+
+  if (state.sidebarTab === 'measured') {
+    const info = measuredPanel.getStatusInfo();
+    labelEl.textContent = '実測データを保存';
+    statusEl.hidden = false;
+    statusEl.textContent = info.text;
+    statusEl.classList.toggle('pill-warn', info.warn);
+    inputEl.placeholder = '例: 2026大会 EV部 実測';
+    if (syncInputValue || document.activeElement !== inputEl) {
+      inputEl.value = measuredPanel.getDraft().name || '';
+    }
+  } else {
+    labelEl.textContent = 'シミュレーション結果を保存';
+    statusEl.hidden = true;
+    inputEl.placeholder = 'データ名（空欄で自動命名）';
+    if (syncInputValue) {
+      inputEl.value = state.simDraftName || '';
+    }
+  }
+}
+
+function handleSidebarSave({ viewAfter = false } = {}) {
+  const inputEl = document.getElementById('input-sidebar-save-name');
+  const rawName = inputEl ? inputEl.value : '';
+
+  if (state.sidebarTab === 'measured') {
+    const saved = measuredPanel.saveCurrentDraft(rawName);
+    if (!saved) return;
+    syncSidebarSaveFooter({ syncInputValue: true });
+    if (viewAfter) {
+      state.profileSource = `measured:${saved.id}`;
+      profileTab.setActiveLap(measuredPanel.getEditLap());
+      switchMainTab('profile');
+      setMobileDrawerOpen(false);
+    }
+  } else {
+    const { ok, entry, message } = savedTab.saveCurrentFromSidebar(rawName);
+    setSidebarSaveFeedback(message, !ok);
+    if (!ok || !entry) return;
+    state.simDraftName = '';
+    if (inputEl) inputEl.value = '';
+    if (viewAfter) {
+      state.profileSource = `saved:${entry.id}`;
+      switchMainTab('profile');
+      setMobileDrawerOpen(false);
+    }
+  }
+}
+
 // --- Sidebar & Main Tab Switching ---
 function switchSidebarTab(tab) {
   if (tab !== 'sim' && tab !== 'measured') return;
@@ -435,6 +505,8 @@ function switchSidebarTab(tab) {
   });
   document.getElementById('sidebar-pane-sim').hidden = tab !== 'sim';
   document.getElementById('sidebar-pane-measured').hidden = tab !== 'measured';
+  setSidebarSaveFeedback('');
+  syncSidebarSaveFooter({ syncInputValue: true });
   updateSidebarHeaderStatus();
 }
 
@@ -445,7 +517,7 @@ function switchMainTab(tabName) {
     btn.classList.toggle('active', active);
     btn.setAttribute('aria-selected', String(active));
   });
-  document.querySelectorAll('#main-visualizer > .tab-panel').forEach(panel => {
+  document.querySelectorAll('#visualizer-scroll-body > .tab-panel').forEach(panel => {
     panel.classList.toggle('active', panel.id === `main-tab-${tabName}`);
   });
   refreshSourcePickers();
@@ -589,6 +661,7 @@ function initBackupControls() {
     savedTab.reload();
     measuredPanel.reloadFromStorage();
     savedTab.updateBadge();
+    syncSidebarSaveFooter({ syncInputValue: true });
     refreshSourcePickers();
     renderActiveMainTab();
 
@@ -633,13 +706,32 @@ function bootstrap() {
   savedTab.init();
   initBackupControls();
 
-  // Primary Sidebar collapse (desktop) & tabs
+  // Primary Sidebar collapse (desktop), tabs & unified save footer
   document.getElementById('btn-toggle-sidebar')?.addEventListener('click', () => {
     setDesktopSidebarCollapsed(!state.sidebarCollapsed);
   });
   document.querySelectorAll('#sidebar-mode-tabs [data-sidebar-tab]').forEach(btn => {
     btn.addEventListener('click', () => switchSidebarTab(btn.dataset.sidebarTab));
   });
+  document.getElementById('input-sidebar-save-name')?.addEventListener('input', e => {
+    if (state.sidebarTab === 'measured') {
+      measuredPanel.setDraftName(e.target.value);
+    } else {
+      state.simDraftName = e.target.value;
+    }
+  });
+  document.getElementById('btn-sidebar-save')?.addEventListener('click', () => {
+    handleSidebarSave({ viewAfter: false });
+  });
+  document.getElementById('btn-sidebar-save-view')?.addEventListener('click', () => {
+    handleSidebarSave({ viewAfter: true });
+  });
+  document.getElementById('meas-select')?.addEventListener('change', () => {
+    if (state.sidebarTab === 'measured') {
+      syncSidebarSaveFooter({ syncInputValue: true });
+    }
+  });
+  syncSidebarSaveFooter({ syncInputValue: true });
 
   // Main Visualizer Chrome-style tabs
   document.querySelectorAll('#main-tabs-bar [data-main-tab]').forEach(btn => {

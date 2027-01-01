@@ -65,8 +65,8 @@ function createSampleMeasuredRun() {
 export function createMeasuredPanel({
   onDraftChanged,
   onRunsChanged,
-  onSaveAndView,
-  onCompareMeasured,
+  onStatusChanged,
+  onFeedback,
   onEditLapChanged,
 }) {
   let runs = loadMeasuredRuns();
@@ -76,11 +76,14 @@ export function createMeasuredPanel({
   let isDirty = false;
   let editLap = 0;
 
+  function getStatusInfo() {
+    if (!isPersisted) return { text: '未保存', warn: true };
+    if (isDirty) return { text: '変更あり', warn: true };
+    return { text: '保存済み', warn: false };
+  }
+
   function setFeedback(text, isError = false) {
-    const el = document.getElementById('meas-feedback');
-    if (!el) return;
-    el.textContent = text;
-    el.classList.toggle('text-danger', Boolean(isError));
+    onFeedback?.(text, isError);
   }
 
   function renderSelectOptions() {
@@ -105,18 +108,13 @@ export function createMeasuredPanel({
   }
 
   function renderDirtyBadge() {
+    const info = getStatusInfo();
     const pill = document.getElementById('meas-status-pill');
-    if (!pill) return;
-    if (!isPersisted) {
-      pill.textContent = '未保存';
-      pill.classList.add('pill-warn');
-    } else if (isDirty) {
-      pill.textContent = '変更あり';
-      pill.classList.add('pill-warn');
-    } else {
-      pill.textContent = '保存済み';
-      pill.classList.remove('pill-warn');
+    if (pill) {
+      pill.textContent = info.text;
+      pill.classList.toggle('pill-warn', info.warn);
     }
+    onStatusChanged?.(info);
   }
 
   function renderCheckpointRows() {
@@ -235,14 +233,9 @@ export function createMeasuredPanel({
     onDraftChanged?.(structuredClone(draft));
   }
 
-  function saveCurrentDraft() {
-    const nameInput = document.getElementById('input-meas-name');
-    const cleanName = (nameInput?.value || draft.name || '').trim();
-    if (!cleanName) {
-      setFeedback('データ名を入力してください。', true);
-      nameInput?.focus();
-      return null;
-    }
+  function saveCurrentDraft(overrideName = null) {
+    const cleanName = (overrideName !== null ? overrideName : draft.name || '').trim()
+      || `実測データ #${runs.length + 1}`;
     draft.name = cleanName;
     const { ok, run, runs: nextRuns } = saveMeasuredRun(draft);
     runs = nextRuns;
@@ -255,10 +248,15 @@ export function createMeasuredPanel({
     isPersisted = true;
     isDirty = false;
     syncFormFromDraft();
-    setFeedback(`「${run.name}」をlocalStorageに保存しました（計${runs.length}件）`);
+    setFeedback(`「${run.name}」を保存しました（計${runs.length}件）`);
     onRunsChanged?.(runs, run.id);
     onDraftChanged?.(structuredClone(draft));
     return run;
+  }
+
+  function setDraftName(name) {
+    draft.name = name;
+    markDraftUpdated();
   }
 
   function reloadFromStorage(preferredId = null) {
@@ -296,7 +294,7 @@ export function createMeasuredPanel({
 
     document.getElementById('btn-meas-new')?.addEventListener('click', () => {
       startNewDraft();
-      document.getElementById('input-meas-name')?.focus();
+      document.getElementById('input-sidebar-save-name')?.focus();
     });
 
     document.getElementById('btn-meas-sample')?.addEventListener('click', () => {
@@ -433,27 +431,6 @@ export function createMeasuredPanel({
       }
       markDraftUpdated();
     });
-
-    document.getElementById('btn-meas-save')?.addEventListener('click', () => {
-      saveCurrentDraft();
-    });
-
-    document.getElementById('btn-meas-save-and-view')?.addEventListener('click', () => {
-      const saved = saveCurrentDraft();
-      if (saved) onSaveAndView?.(saved.id, editLap);
-    });
-
-    document.getElementById('btn-meas-compare-now')?.addEventListener('click', () => {
-      let targetId = activeId;
-      if (!isPersisted || isDirty) {
-        const saved = saveCurrentDraft();
-        if (!saved) return;
-        targetId = saved.id;
-      }
-      if (targetId) {
-        onCompareMeasured?.(targetId, editLap);
-      }
-    });
   }
 
   function removeById(id) {
@@ -473,6 +450,10 @@ export function createMeasuredPanel({
     reloadFromStorage,
     selectRunById,
     removeById,
+    saveCurrentDraft,
+    setDraftName,
+    getStatusInfo,
+    getEditLap: () => editLap,
     getRuns: () => runs,
     getDraft: () => structuredClone(draft),
     getActiveId: () => (isPersisted ? activeId : null),

@@ -336,16 +336,6 @@
               </div>
             </div>
           </details>
-
-          <section class="control-group save-box">
-            <h2>シミュレーション結果を保存</h2>
-            <input id="input-save-name" type="text" placeholder="例: 2026EV -5kg案（空欄で自動命名）" maxlength="40" style="width:100%;" />
-            <div class="save-actions-grid">
-              <button id="btn-save-run" class="btn btn-primary" type="button">保存</button>
-              <button id="btn-save-run-and-view" class="btn btn-secondary" type="button">保存して見る</button>
-            </div>
-            <p id="save-feedback" class="hint-text"></p>
-          </section>
         </div>
 
         <!-- Sidebar Tab 2: Measured Data Builder -->
@@ -353,7 +343,7 @@
           <section class="control-group">
             <div class="group-header">
               <h2>実測データセット</h2>
-              <span id="meas-status-pill" class="pill">未保存</span>
+              <span id="meas-status-pill" class="pill pill-compact">未保存</span>
             </div>
             <select id="meas-select" class="input-select"></select>
             <div class="meas-toolbar-links">
@@ -366,25 +356,19 @@
 
           <section class="control-group">
             <h2>基本情報</h2>
-            <div class="meas-meta-grid">
+            <div class="two-col" style="margin-top:0;">
               <label class="mini-field">
-                <span>データ名</span>
-                <input id="input-meas-name" type="text" placeholder="例: 2026大会 EV部 実測" maxlength="50" />
+                <span>バッテリー配列</span>
+                <select id="select-meas-batt" class="input-select input-select-sm">
+                  <option value="40S1P">40直列 (48V)</option>
+                  <option value="20S2P">20直×2並 (24V)</option>
+                  <option value="">未指定</option>
+                </select>
               </label>
-              <div class="two-col">
-                <label class="mini-field">
-                  <span>バッテリー配列</span>
-                  <select id="select-meas-batt" class="input-select input-select-sm">
-                    <option value="40S1P">40直列 (48V)</option>
-                    <option value="20S2P">20直×2並 (24V)</option>
-                    <option value="">未指定</option>
-                  </select>
-                </label>
-                <label class="mini-field">
-                  <span>メモ（任意）</span>
-                  <input id="input-meas-note" type="text" placeholder="天候・ドライバー等" maxlength="120" />
-                </label>
-              </div>
+              <label class="mini-field">
+                <span>メモ（任意）</span>
+                <input id="input-meas-note" type="text" placeholder="天候・ドライバー等" maxlength="120" />
+              </label>
             </div>
           </section>
 
@@ -462,17 +446,22 @@
               <tbody id="tbody-meas-cp-inputs"></tbody>
             </table>
           </section>
-
-          <section class="control-group save-box">
-            <div class="save-actions-grid">
-              <button id="btn-meas-save" class="btn btn-primary" type="button">保存</button>
-              <button id="btn-meas-save-and-view" class="btn btn-secondary" type="button">保存して見る</button>
-            </div>
-            <button id="btn-meas-compare-now" class="btn btn-secondary" type="button" style="width:100%;margin-top:8px;">作成中シミュとグラフ比較 →</button>
-            <p id="meas-feedback" class="hint-text"></p>
-          </section>
         </div>
       </div>
+
+      <!-- Fixed Unified Save Footer (shared by both Simulate & Measured tabs) -->
+      <footer class="sidebar-footer">
+        <div class="sidebar-footer-head">
+          <span id="sidebar-save-label" class="sidebar-save-label">シミュレーション結果を保存</span>
+          <span id="sidebar-save-status" class="pill pill-compact" hidden>未保存</span>
+        </div>
+        <input id="input-sidebar-save-name" type="text" placeholder="データ名（空欄で自動命名）" maxlength="50" />
+        <div class="save-actions-grid">
+          <button id="btn-sidebar-save" class="btn btn-primary" type="button">保存</button>
+          <button id="btn-sidebar-save-view" class="btn btn-secondary" type="button">保存して見る</button>
+        </div>
+        <p id="sidebar-save-feedback" class="hint-text"></p>
+      </footer>
     </aside>
 
     <!-- ==================== MAIN AREA: VISUALIZER ==================== -->
@@ -508,6 +497,7 @@
         </div>
       </nav>
 
+      <div id="visualizer-scroll-body" class="visualizer-scroll-body">
       <!-- Main Tab 1: Single Run Profile -->
       <div id="main-tab-profile" class="tab-panel active">
         <div class="main-tab-body">
@@ -808,6 +798,7 @@
             </div>
           </div>
         </div>
+      </div>
       </div>
     </section>
   </main>
