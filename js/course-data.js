@@ -89,6 +89,76 @@ export const CHECKPOINTS = [
   }
 ];
 
+// Official Suzuka 4-Wheel Sectors (from official course guide PDF).
+// Official sector lengths sum to 5,808m (1658 + 936 + 2130 + 1084) due to 1m rounding;
+// Sector 4 end aligns to COURSE_LENGTH_M (5,807m).
+export const SECTORS = Object.freeze([
+  Object.freeze({
+    id: 1,
+    short: 'S1',
+    name: 'Sector 1 (スタート〜逆バンク)',
+    startM: 0,
+    endM: 1658,
+    officialLengthM: 1658,
+    x: 682.2,
+    y: 139.5,
+  }),
+  Object.freeze({
+    id: 2,
+    short: 'S2',
+    name: 'Sector 2 (逆バンク〜デグナー立ち上がり)',
+    startM: 1658,
+    endM: 2594,
+    officialLengthM: 936,
+    x: 422.9,
+    y: 201.7,
+  }),
+  Object.freeze({
+    id: 3,
+    short: 'S3',
+    name: 'Sector 3 (デグナー〜130R手前)',
+    startM: 2594,
+    endM: 4724,
+    officialLengthM: 2130,
+    x: 309.7,
+    y: 194.1,
+  }),
+  Object.freeze({
+    id: 4,
+    short: 'S4',
+    name: 'Sector 4 (130R手前〜フィニッシュ)',
+    startM: 4724,
+    endM: COURSE_LENGTH_M,
+    officialLengthM: 1084,
+    x: 712.1,
+    y: 48.5,
+  }),
+]);
+
+// Interpolate course elevation, grade, and 2D coordinates at distance d [m]
+export function sampleCourseGeometry(d) {
+  const clamped = Math.max(0, Math.min(COURSE_LENGTH_M, d));
+  const pts = COURSE_POINTS;
+  const n = pts.length;
+  let i = Math.min(n - 2, Math.floor(clamped / 25));
+  while (i > 0 && pts[i][0] > clamped) i--;
+  while (i < n - 2 && pts[i + 1][0] < clamped) i++;
+
+  const p0 = pts[i];
+  const p1 = pts[i + 1];
+  const ds = Math.max(1e-6, p1[0] - p0[0]);
+  const t = (clamped - p0[0]) / ds;
+  const elev = p0[1] + (p1[1] - p0[1]) * t;
+  const x = p0[2] + (p1[2] - p0[2]) * t;
+  const y = p0[3] + (p1[3] - p0[3]) * t;
+
+  const iPrev = Math.max(0, i - 1);
+  const iNext = Math.min(n - 1, i + 1);
+  const grade = (pts[iNext][1] - pts[iPrev][1]) / Math.max(1, pts[iNext][0] - pts[iPrev][0]);
+
+  return { d: clamped, elev, grade, x, y };
+}
+
 export const OFFICIAL_RESULTS = {
   "ev_2026": {
     "id": "ev_2026",

@@ -2,7 +2,7 @@
 // Models both gearless in-wheel direct-drive (DD) and single-stage gear-driven BLDC drivetrains,
 // separating hardware efficiency from driver throttle/pacing efficiency.
 
-import { COURSE_LENGTH_M, COURSE_POINTS, CHECKPOINTS } from './course-data.js';
+import { COURSE_LENGTH_M, COURSE_POINTS, CHECKPOINTS, SECTORS, sampleCourseGeometry } from './course-data.js';
 import { formatTime } from './format.js';
 
 const G = 9.80665;
@@ -84,26 +84,7 @@ export function resolveEnvironment(params) {
 
 // Interpolate course elevation, grade, and 2D coordinates at distance d [m]
 function sampleCourse(d) {
-  const clamped = Math.max(0, Math.min(COURSE_LENGTH_M, d));
-  const pts = COURSE_POINTS;
-  const n = pts.length;
-  let i = Math.min(n - 2, Math.floor(clamped / 25));
-  while (i > 0 && pts[i][0] > clamped) i--;
-  while (i < n - 2 && pts[i + 1][0] < clamped) i++;
-
-  const p0 = pts[i];
-  const p1 = pts[i + 1];
-  const ds = Math.max(1e-6, p1[0] - p0[0]);
-  const t = (clamped - p0[0]) / ds;
-  const elev = p0[1] + (p1[1] - p0[1]) * t;
-  const x = p0[2] + (p1[2] - p0[2]) * t;
-  const y = p0[3] + (p1[3] - p0[3]) * t;
-
-  const iPrev = Math.max(0, i - 1);
-  const iNext = Math.min(n - 1, i + 1);
-  const grade = (pts[iNext][1] - pts[iPrev][1]) / Math.max(1, pts[iNext][0] - pts[iPrev][0]);
-
-  return { d: clamped, elev, grade, x, y };
+  return sampleCourseGeometry(d);
 }
 
 function cellVoc(soc) {
@@ -272,6 +253,27 @@ function simulateLapWithCruise(params, startUsedAh, vTarget, recordTelemetry = f
   let nextCpIdx = 0;
   let prevCpLapAh = 0;
 
+  // Official 4-sector tracking
+  const sectorRecords = recordTelemetry
+    ? SECTORS.map(sec => ({
+        id: sec.id,
+        short: sec.short,
+        name: sec.name,
+        startM: sec.startM,
+        endM: sec.endM,
+        officialLengthM: sec.officialLengthM,
+        reached: false,
+        splitSec: null,
+        sectorSec: null,
+        lapAh: null,
+        segAh: null,
+        avgSpeedKmh: null,
+      }))
+    : null;
+  let nextSecIdx = 0;
+  let prevSecTime = 0;
+  let prevSecLapAh = 0;
+
   while (d < COURSE_LENGTH_M && t < maxTime) {
     const pt = sampleCourse(d);
     const soc = Math.max(0, 1 - usedAh / packCapAh);
@@ -392,6 +394,28 @@ function simulateLapWithCruise(params, startUsedAh, vTarget, recordTelemetry = f
       }
     }
 
+    // Interpolate exact passage at any official sector boundary crossed in this step
+    if (sectorRecords) {
+      while (nextSecIdx < sectorRecords.length && d >= sectorRecords[nextSecIdx].endM - 1e-6) {
+        const sec = sectorRecords[nextSecIdx];
+        const frac = d > prevD ? Math.max(0, Math.min(1, (sec.endM - prevD) / (d - prevD))) : 1;
+        const secSplitT = prevT + (t - prevT) * frac;
+        const secUsedAh = prevUsedAh + (usedAh - prevUsedAh) * frac;
+        const secLapAh = secUsedAh - startUsedAh;
+        const secDuration = Math.max(0, secSplitT - prevSecTime);
+        const spanM = Math.max(1, sec.endM - sec.startM);
+        sec.reached = true;
+        sec.splitSec = +secSplitT.toFixed(3);
+        sec.sectorSec = +secDuration.toFixed(3);
+        sec.lapAh = +secLapAh.toFixed(4);
+        sec.segAh = +(secLapAh - prevSecLapAh).toFixed(4);
+        sec.avgSpeedKmh = secDuration > 0 ? +((spanM / secDuration) * 3.6).toFixed(2) : null;
+        prevSecTime = secSplitT;
+        prevSecLapAh = secLapAh;
+        nextSecIdx++;
+      }
+    }
+
     if (recordTelemetry && (d >= nextSampleD || d >= COURSE_LENGTH_M)) {
       telemetry.push({
         d: Math.round(d),
@@ -426,6 +450,7 @@ function simulateLapWithCruise(params, startUsedAh, vTarget, recordTelemetry = f
     maxSpeedKmh: +(maxSpeedMs * 3.6).toFixed(2),
     targetCruiseKmh: +(vTarget * 3.6).toFixed(1),
     checkpoints: cpRecords,
+    sectors: sectorRecords,
     telemetry,
   };
 }

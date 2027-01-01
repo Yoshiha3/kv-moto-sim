@@ -1,7 +1,7 @@
 // Core Canvas 2D primitives and distance-axis helpers shared across chart features.
 // Hides high-DPI scaling, Suzuka distance/elevation geometry, and coordinate conversion.
 
-import { COURSE_LENGTH_M, COURSE_POINTS, CHECKPOINTS } from './course-data.js';
+import { COURSE_LENGTH_M, COURSE_POINTS, CHECKPOINTS, SECTORS } from './course-data.js';
 import { getResolvedTheme } from './theme.js';
 
 export const CHART_THEMES = Object.freeze({
@@ -19,6 +19,10 @@ export const CHART_THEMES = Object.freeze({
     checkpointText: '#67e8f9',
     compareCheckpointStroke: 'rgba(34, 211, 238, 0.30)',
     compareCheckpointText: 'rgba(103, 232, 249, 0.78)',
+    sectorStroke: 'rgba(167, 139, 250, 0.45)',
+    sectorText: '#c4b5fd',
+    lapAhColor: '#a78bfa',
+    lapAhStroke: 'rgba(167, 139, 250, 0.90)',
     crosshair: 'rgba(226, 232, 240, 0.7)',
     zeroLine: 'rgba(226, 232, 240, 0.45)',
     dotStroke: '#f8fafc',
@@ -59,6 +63,10 @@ export const CHART_THEMES = Object.freeze({
     checkpointText: '#0e7490',
     compareCheckpointStroke: 'rgba(8, 145, 178, 0.28)',
     compareCheckpointText: 'rgba(14, 116, 144, 0.85)',
+    sectorStroke: 'rgba(124, 58, 237, 0.36)',
+    sectorText: '#6d28d9',
+    lapAhColor: '#7c3aed',
+    lapAhStroke: 'rgba(124, 58, 237, 0.90)',
     crosshair: 'rgba(15, 23, 42, 0.55)',
     zeroLine: 'rgba(15, 23, 42, 0.35)',
     dotStroke: '#ffffff',
@@ -129,21 +137,28 @@ export function sampleTelemetryAtDistance(telemetry, distM) {
   const span = b.d - a.d;
   const u = span > 1e-6 ? Math.max(0, Math.min(1, (clamped - a.d) / span)) : 0;
   const lerp = (va, vb) => (va ?? 0) + ((vb ?? 0) - (va ?? 0)) * u;
+  const lerpNullable = (va, vb, digits) => {
+    if (va === null || va === undefined || vb === null || vb === undefined) return null;
+    if (!Number.isFinite(va) || !Number.isFinite(vb)) return null;
+    const val = va + (vb - va) * u;
+    return digits === undefined ? val : +val.toFixed(digits);
+  };
 
   return {
     d: Math.round(clamped),
-    t: +lerp(a.t, b.t).toFixed(2),
+    t: lerpNullable(a.t, b.t, 2),
     elev: +lerp(a.elev, b.elev).toFixed(1),
     gradePct: +lerp(a.gradePct, b.gradePct).toFixed(2),
     x: lerp(a.x, b.x),
     y: lerp(a.y, b.y),
-    speedKmh: +lerp(a.speedKmh, b.speedKmh).toFixed(1),
-    currentA: +lerp(a.currentA, b.currentA).toFixed(2),
-    voltageV: +lerp(a.voltageV, b.voltageV).toFixed(2),
-    powerW: +lerp(a.powerW, b.powerW).toFixed(1),
-    lapAh: +lerp(a.lapAh, b.lapAh).toFixed(4),
-    usedAh: +lerp(a.usedAh, b.usedAh).toFixed(4),
-    socPct: +lerp(a.socPct, b.socPct).toFixed(1),
+    speedKmh: lerpNullable(a.speedKmh, b.speedKmh, 1),
+    currentA: lerpNullable(a.currentA, b.currentA, 2),
+    voltageV: lerpNullable(a.voltageV, b.voltageV, 2),
+    powerW: lerpNullable(a.powerW, b.powerW, 1),
+    lapAh: lerpNullable(a.lapAh, b.lapAh, 4),
+    usedAh: lerpNullable(a.usedAh, b.usedAh, 4),
+    socPct: lerpNullable(a.socPct, b.socPct, 1),
+    segAhRate: lerpNullable(a.segAhRate, b.segAhRate, 4),
   };
 }
 
@@ -271,6 +286,35 @@ export function drawCheckpointLines(ctx, {
     ctx.stroke();
     ctx.fillStyle = textStyle;
     ctx.fillText(cp.short, cx, mT + labelOffsetY);
+  }
+  ctx.restore();
+}
+
+export function drawSectorLines(ctx, {
+  xOf,
+  mT,
+  plotH,
+  theme = getChartTheme(),
+  strokeStyle = theme.sectorStroke,
+  textStyle = theme.sectorText,
+  font = 'bold 9px system-ui, sans-serif',
+}) {
+  ctx.save();
+  ctx.setLineDash([6, 4]);
+  ctx.strokeStyle = strokeStyle;
+  ctx.lineWidth = 1;
+  ctx.font = font;
+  ctx.textAlign = 'center';
+  // Draw interior sector boundaries (end of S1, S2, S3)
+  for (let i = 0; i < SECTORS.length - 1; i++) {
+    const sec = SECTORS[i];
+    const sx = xOf(sec.endM);
+    ctx.beginPath();
+    ctx.moveTo(sx, mT);
+    ctx.lineTo(sx, mT + plotH);
+    ctx.stroke();
+    ctx.fillStyle = textStyle;
+    ctx.fillText(`S${sec.id}|S${sec.id + 1}`, sx, mT + plotH - 5);
   }
   ctx.restore();
 }
